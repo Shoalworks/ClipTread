@@ -9,10 +9,12 @@ interface FilePlayerProps {
   onReady: (player: PlayerHandle | null) => void;
   onTime: (seconds: number) => void;
   onError: (message: string) => void;
+  /** Shown when the browser can't load or decode the video. */
+  loadErrorMessage?: string;
 }
 
-/** A local video file in a plain <video> element. */
-export function FilePlayer({ url, onReady, onTime, onError }: FilePlayerProps) {
+/** A video from a URL (a local file's object URL, or a stream link) in a plain <video> element. */
+export function FilePlayer({ url, onReady, onTime, onError, loadErrorMessage }: FilePlayerProps) {
   const ref = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -41,6 +43,9 @@ export function FilePlayer({ url, onReady, onTime, onError }: FilePlayerProps) {
       controls
       onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)}
       onSeeked={(e) => onTime(e.currentTarget.currentTime)}
+      onError={() =>
+        onError(loadErrorMessage ?? "Could not load this video. The browser may not support its format.")
+      }
     />
   );
 }
