@@ -1,0 +1,27 @@
+[project]
+name = "cliptread-backend"
+version = "0.1.0"
+description = "ClipTread API: video upload, event tagging, stats and highlight reels"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi[standard]>=0.168",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.17",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.fastapi]
+entrypoint = "app.main:app"
