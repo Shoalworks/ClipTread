@@ -103,6 +103,42 @@ the ball finder is the bottleneck: next is a trained ball detector. Speeds
 are still in reference-frame widths, not metres, and perspective across the
 pool is ignored.
 
+## Extracting frames for labelling
+
+`extract-frames` saves one JPEG every N seconds (default 2) from each game
+video, names it by game and video time, puts whole games into train, val or
+test, and writes `manifest.json`. Output stays in `data/` (git-ignored); never
+commit the frames.
+
+```bash
+# One video per game; the game id is the file name (lower-case, dashes) unless --game-id
+uv run python -m cliptread_ml extract-frames data/game-a.mp4 data/game-b.mp4 data/game-c.mp4 \
+    --out data/frames --every 2 --max-width 1920
+```
+
+```
+data/frames/game-a/images/game-a_00004_000.jpg   # game-a at 4.000 s
+data/frames/manifest.json
+```
+
+- **Split by game.** With three or more games, at least one game goes to test
+  and one to val (about 15% of games each), the rest to train. Two games: one
+  train, one test. One game: all train, with a warning. Choose with
+  `--test-game` / `--val-game` (repeatable); otherwise the choice follows the
+  sorted game ids, so it is the same on every machine.
+- **Splits are sticky.** Run it again with a new video and the games already in
+  the manifest keep their split; only the new game is placed. Re-running a game
+  replaces its frames (e.g. a new `--every`).
+- The manifest lists every game's split, video file name (not its path), fps,
+  size, duration and each frame's file and time, plus frame counts per split.
+- CPU only: frames are decoded in order and only the kept ones are saved. Phone
+  video is often variable frame rate; times come from the decoder, but
+  converting first (`ffmpeg -vf fps=30`, see above) keeps them exact.
+
+The folder layout matches what `scripts/make_yolo_dataset.py` reads: put YOLO
+label files in `data/frames/<game>/labels/` beside `images/` and pass the
+manifest's splits as `--val-game` / `--test-game`.
+
 ## Training a ball detector
 
 The colour-based ball finder misses the ball in splash and hands, so the next
