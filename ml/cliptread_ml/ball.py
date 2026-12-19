@@ -15,8 +15,9 @@ trained model only needs to implement `detect(frame) -> BallObs | None`.
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 import cv2
@@ -76,6 +77,151 @@ class YellowBallDetector:
 
         self._last = best[1] if best else self._last
         return best[1] if best else None
+
+
+@dataclass
+class WaterBallDetector:
+    """Yellow ball, but only inside the pool water and not sitting still.
+
+    Tested on side-on high school film where `YellowBallDetector` mostly locked
+    onto yellow cones, bags and wall paint on the deck. This one keeps blobs
+    inside the largest blue region (the water, widened so a ball in the air or
+    on a hand still counts), drops long thin blobs (rope floats, painted lines)
+    and blobs that stay at the same pool position for over a second (things
+    floating or lying around), and only follows blobs a plausible distance
+    from the last sighting. Sizes are in pixels at 960 px width and scale with
+    the frame.
+    """
+
+    hsv_low: tuple[int, int, int] = (18, 90, 100)
+    hsv_high: tuple[int, int, int] = (38, 255, 255)
+    water_low: tuple[int, int, int] = (85, 50, 60)
+    water_high: tuple[int, int, int] = (115, 255, 255)
+    water_margin: float = 12.0  # px the water region is widened by (below its far edge)
+    far_edge_margin: float = 4.0  # px above the far edge of the water (deck and wall)
+    min_radius: float = 2.5
+    max_radius: float = 11.0
+    min_area: float = 12.0
+    min_circularity: float = 0.4
+    min_fill: float = 0.3  # blob area / enclosing circle area
+    max_aspect: float = 2.2
+    edge: float = 4.0  # px; blobs touching the frame edge are cut-off deck objects
+    static_frames: int = 45  # history used to spot static blobs
+    static_share: float = 0.6  # seen at the same pool position this often -> static
+    static_tol: float = 5.0  # px
+    gate: float = 0.08  # fw per frame a tracked ball may move
+    forget_after: int = 20  # missed frames before the last position is forgotten
+    _prev: np.ndarray | None = None
+    _pan: np.ndarray = field(default_factory=lambda: np.zeros(2))
+    _hist: deque[list[tuple[float, float]]] = field(default_factory=deque)
+    _last: tuple[float, float] | None = None
+    _missed: int = 0
+
+    def water_mask(self, hsv: np.ndarray) -> np.ndarray:
+        h, w = hsv.shape[:2]
+        s = w / 960
+        small = cv2.resize(hsv, (w // 4, h // 4), interpolation=cv2.INTER_AREA)
+        m = cv2.inRange(small, np.array(self.water_low), np.array(self.water_high))
+        m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+        n, labels, stats, _ = cv2.connectedComponentsWithStats(m)
+        if n <= 1:
+            return np.zeros((h, w), np.uint8)
+        biggest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+        m = np.where(labels == biggest, 255, 0).astype(np.uint8)
+        contours, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        m = np.zeros_like(m)
+        cv2.drawContours(m, contours, -1, 255, -1)  # fill holes: players, ball, splash
+        m = cv2.resize(m, (w, h), interpolation=cv2.INTER_NEAREST)
+
+        def grow(px: float) -> np.ndarray:
+            k = 2 * max(1, round(px * s)) + 1
+            return cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+
+        has_water = m.max(axis=0) > 0
+        far_edge = np.where(has_water, m.argmax(axis=0), h)
+        below = np.arange(h)[:, None] >= far_edge[None, :]
+        return np.where(below, grow(self.water_margin), grow(self.far_edge_margin))
+
+    def _camera_shift(self, frame: np.ndarray) -> np.ndarray:
+        """How far the picture moved since the last frame (pixels), by phase correlation."""
+        small = cv2.resize(frame, (240, 135), interpolation=cv2.INTER_AREA)
+        g = np.float32(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY))
+        prev, self._prev = self._prev, g
+        if prev is None:
+            return np.zeros(2)
+        (dx, dy), _ = cv2.phaseCorrelate(prev, g)
+        return np.array([dx, dy]) * frame.shape[1] / 240
+
+    def _blobs(self, frame: np.ndarray) -> list[BallObs]:
+        h, w = frame.shape[:2]
+        s = w / 960
+        hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+        mask = cv2.inRange(hsv, np.array(self.hsv_low), np.array(self.hsv_high))
+        mask = cv2.bitwise_and(mask, self.water_mask(hsv))
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        out = []
+        for c in contours:
+            area = cv2.contourArea(c)
+            if area < self.min_area * s * s:
+                continue
+            (cx, cy), r = cv2.minEnclosingCircle(c)
+            if not (self.min_radius * s <= r <= self.max_radius * s):
+                continue
+            perim = cv2.arcLength(c, True)
+            circ = 4 * np.pi * area / (perim * perim) if perim > 0 else 0.0
+            if circ < self.min_circularity or area / (np.pi * r * r) < self.min_fill:
+                continue
+            bx, by, bw, bh = cv2.boundingRect(c)
+            e = self.edge * s
+            if bx < e or by < e or bx + bw > w - e or by + bh > h - e:
+                continue
+            _, (rw, rh), _ = cv2.minAreaRect(c)
+            if max(rw, rh) > self.max_aspect * max(min(rw, rh), 1.0):
+                continue
+            out.append(BallObs(float(cx), float(cy), float(r), float(min(circ, 1.0))))
+        return out
+
+    def detect(self, frame: np.ndarray) -> BallObs | None:
+        w = frame.shape[1]
+        self._pan = self._pan + self._camera_shift(frame)
+        blobs = self._blobs(frame)
+        # Positions relative to the pool, so a pan doesn't make a static object look moving.
+        pool = [(b.x - self._pan[0], b.y - self._pan[1]) for b in blobs]
+        tol = self.static_tol * w / 960
+
+        def is_static(px: float, py: float) -> bool:
+            if len(self._hist) < 10:
+                return False
+            hits = sum(
+                any(abs(px - x) < tol and abs(py - y) < tol for x, y in f) for f in self._hist
+            )
+            return hits >= self.static_share * len(self._hist)
+
+        best: tuple[float, BallObs, tuple[float, float]] | None = None
+        for b, p in zip(blobs, pool, strict=True):
+            if is_static(*p):
+                continue
+            rank = b.score
+            if self._last is not None:
+                d = np.hypot(p[0] - self._last[0], p[1] - self._last[1]) / w
+                if d > self.gate * (self._missed + 1):
+                    continue
+                rank -= 2.0 * d
+            if best is None or rank > best[0]:
+                best = (rank, b, p)
+        self._hist.append(pool)
+        if len(self._hist) > self.static_frames:
+            self._hist.popleft()
+
+        if best is None:
+            self._missed += 1
+            if self._missed > self.forget_after:
+                self._last = None
+            return None
+        self._missed = 0
+        self._last = best[2]
+        return best[1]
 
 
 @dataclass
