@@ -28,6 +28,10 @@ from .motion import CameraMotion
 from .swimmers import PersonDetector, find_swimmers
 from .tracking import StitchParams, Tracker, TrackParams, stitch_tracks
 
+# High school rule: the home team wears dark caps, the away team white-based caps.
+# Both games so far are red (home) against white (away). Override with --team.
+DEFAULT_TEAMS = {"red": "home", "white": "away"}
+
 DRAW = {"red": (40, 40, 230), "white": (245, 245, 245), "dark": (60, 60, 60)}
 
 
@@ -93,7 +97,7 @@ def track_video(
     With `cap_model`, each frame's cap colour comes from the learned classifier
     (`capclf`) instead of the HSV rule in `caps.cap_vote`, and votes count once each.
     """
-    teams = teams or {}
+    teams = teams or DEFAULT_TEAMS
     colours = tuple(teams) or COLOURS
     weights = None
     if cap_model is not None:
@@ -208,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         type=_parse_team,
         default=[],
-        help="cap colour to team, e.g. --team red=home --team white=away",
+        help="cap colour to team (default: red=home, white=away; home wears dark caps)",
     )
     ap.add_argument("--model", default="medium", help="RF-DETR size (default medium)")
     ap.add_argument("--threshold", type=float, default=0.2, help="detector score threshold")
