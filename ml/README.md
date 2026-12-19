@@ -94,10 +94,10 @@ labels in `examples/labels/`, scored with `score`, tolerance 1.5 s):
 | Game | Use | Confidence >= 0.5 | All candidates |
 |---|---|---|---|
 | game-a, 10 min | tuning | 13/16 shots, 0 false (P 1.00, R 0.81) | 16/16, 6 false |
-| game-b, 10 min | held out | 3/10 shots, 1 false (P 0.75, R 0.30) | 5/10, 13 false |
+| game-b, 10 min | held out | 4/9 shots, 1 false (P 0.80, R 0.44) | 6/9, 15 false |
 
 Low-confidence candidates are mostly passes and blocked shots. On game-b the
-goals registered fine around every missed shot, but the ball was found in only
+goals registered fine around the missed shots, but the ball was found in only
 2 to 20 of the 46 frames around most of them (splash, hands, fast throws), so
 the ball finder is the bottleneck: next is a trained ball detector. Speeds
 are still in reference-frame widths, not metres, and perspective across the

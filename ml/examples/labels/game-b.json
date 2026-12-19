@@ -1,30 +1,30 @@
 {
   "game_id": "game-b",
-  "description": "Same pool and camera position as game-a, different opponent. Held-out test game: never used for tuning. 10:00-20:00 labelled by Claude from frames, not yet checked by David. Home attacks the right goal.",
+  "description": "Same pool and camera position as game-a, different opponent. Held-out test game: never used for tuning. 10:00-20:00 labelled by David (every shot). Passes he ruled out: 13:13 (to the goalie), 16:45 (to the 2 m player). Home attacks the right goal.",
   "clip_start_s": 600,
   "clip_end_s": 1200,
   "events": [
     {
       "id": "game-b-ref-001",
       "game_id": "game-b",
-      "type": "goal",
-      "time_s": 607.8,
+      "type": "shot",
+      "time_s": 608.0,
       "team": "home",
       "cap_number": null,
       "source": "human",
       "confidence": null,
-      "notes": "Claude: release hidden by a pan"
+      "notes": "David: blocked by the goalie"
     },
     {
       "id": "game-b-ref-002",
       "game_id": "game-b",
       "type": "goal",
-      "time_s": 672.3,
+      "time_s": 672.0,
       "team": "home",
       "cap_number": null,
       "source": "human",
       "confidence": null,
-      "notes": "Claude"
+      "notes": "David"
     },
     {
       "id": "game-b-ref-003",
@@ -35,93 +35,74 @@
       "cap_number": null,
       "source": "human",
       "confidence": null,
-      "notes": "Claude: counterattack"
+      "notes": "David"
     },
     {
       "id": "game-b-ref-004",
       "game_id": "game-b",
       "type": "shot",
-      "time_s": 761.4,
+      "time_s": 761.0,
       "team": "away",
       "cap_number": null,
       "source": "human",
       "confidence": null,
-      "notes": "Claude: saved"
+      "notes": "David: blocked by the goalie"
     },
     {
       "id": "game-b-ref-005",
       "game_id": "game-b",
       "type": "shot",
-      "time_s": 793.1,
+      "time_s": 837.0,
       "team": "away",
       "cap_number": null,
       "source": "human",
       "confidence": null,
-      "notes": "Claude: lob, caught"
+      "notes": "David: blocked by the goalie"
     },
     {
       "id": "game-b-ref-006",
       "game_id": "game-b",
       "type": "goal",
-      "time_s": 878.2,
+      "time_s": 878.0,
       "team": "home",
       "cap_number": null,
       "source": "human",
       "confidence": null,
-      "notes": "Claude"
+      "notes": "David"
     },
     {
       "id": "game-b-ref-007",
       "game_id": "game-b",
       "type": "shot",
-      "time_s": 1005.3,
-      "team": "home",
-      "cap_number": null,
-      "source": "human",
-      "confidence": null,
-      "notes": "Claude: weak, gathered by the goalie"
-    },
-    {
-      "id": "game-b-ref-008",
-      "game_id": "game-b",
-      "type": "shot",
-      "time_s": 1038.75,
+      "time_s": 1038.0,
       "team": "away",
       "cap_number": null,
       "source": "human",
       "confidence": null,
-      "notes": "Claude: saved"
+      "notes": "David: blocked by the goalie"
+    },
+    {
+      "id": "game-b-ref-008",
+      "game_id": "game-b",
+      "type": "goal",
+      "time_s": 1052.0,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David"
     },
     {
       "id": "game-b-ref-009",
       "game_id": "game-b",
       "type": "goal",
-      "time_s": 1052.1,
+      "time_s": 1148.0,
       "team": "home",
       "cap_number": null,
       "source": "human",
       "confidence": null,
-      "notes": "Claude"
-    },
-    {
-      "id": "game-b-ref-010",
-      "game_id": "game-b",
-      "type": "goal",
-      "time_s": 1148.9,
-      "team": "home",
-      "cap_number": null,
-      "source": "human",
-      "confidence": null,
-      "notes": "Claude"
+      "notes": "David"
     }
   ],
-  "ambiguous_s": [
-    664.4,
-    741.5,
-    769.25,
-    836.35,
-    938.9,
-    985.1,
-    1199.3
-  ]
+  "ambiguous_s": []
 }
