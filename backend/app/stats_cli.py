@@ -13,7 +13,7 @@ import json
 import sys
 from pathlib import Path
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from app import store
 from app.config import settings
@@ -44,8 +44,14 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         events = load_events(args.events, args.db)
-    except FileNotFoundError as err:
+    except OSError as err:
         print(err, file=sys.stderr)
+        return 1
+    except ValidationError as err:
+        first = err.errors()[0]
+        where = ".".join(str(part) for part in first["loc"])
+        detail = f"{where}: {first['msg']}" if where else first["msg"]
+        print(f"Invalid events file {args.events}: {detail}", file=sys.stderr)
         return 1
     game_ids = args.game_ids or sorted({e.game_id for e in events})
     if not game_ids:

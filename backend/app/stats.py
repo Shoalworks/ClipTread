@@ -17,7 +17,7 @@ How events are counted (see docs/event-schema.md, "Open questions"):
 
 from collections.abc import Iterable
 
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel, Field, computed_field
 
 from app.events import Event, Source, Team
 
@@ -58,9 +58,9 @@ class PlayerStats(StatLine):
 class TeamStats(StatLine):
     team: Team
     exclusions_drawn: int = 0
-    unknown_cap: StatLine = StatLine()
+    unknown_cap: StatLine = Field(default_factory=StatLine)
     unknown_cap_events: int = 0
-    players: list[PlayerStats] = []
+    players: list[PlayerStats] = Field(default_factory=list)
 
 
 class GameStats(BaseModel):
@@ -74,7 +74,7 @@ def compute_game_stats(
     game_id: str, events: Iterable[Event], source: Source | None = None
 ) -> GameStats:
     """Build stats for one game. With `source`, count only events from that source."""
-    teams = {team: TeamStats(team=team, unknown_cap=StatLine()) for team in TEAMS}
+    teams = {team: TeamStats(team=team) for team in TEAMS}
     players: dict[tuple[Team, int], PlayerStats] = {}
     count = 0
     for event in events:

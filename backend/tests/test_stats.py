@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app import stats_cli, store
 from app.events import Event, EventCreate
 from app.main import app
-from app.stats import compute_game_stats, format_table
+from app.stats import PlayerStats, TeamStats, compute_game_stats, format_table
 
 _n = 0
 
@@ -140,3 +140,76 @@ def test_stats_route(client: TestClient) -> None:
     ]
     assert client.get("/games/g1/stats?source=model").json()["event_count"] == 0
     assert client.get("/games/g1/stats?source=bogus").status_code == 422
+
+
+def test_team_stats_do_not_share_defaults() -> None:
+    a, b = TeamStats(team="home"), TeamStats(team="away")
+    a.unknown_cap.goals += 1
+    a.players.append(PlayerStats(cap_number=1))
+    assert b.unknown_cap.goals == 0 and b.players == []
+
+
+def test_both_teams_player_lists() -> None:
+    events = [ev("goal", "away", 9), ev("shot", "home", 2), ev("shot", "away", 1)]
+    home, away = compute_game_stats("g1", events).teams
+    assert [p.cap_number for p in home.players] == [2]
+    assert [p.cap_number for p in away.players] == [1, 9]
+    assert away.players[1].goals == 1 and away.players[1].shooting_pct == 100.0
+
+
+def test_shooting_pct_rounding() -> None:
+    events = [ev("goal", "home", 5)] + [ev("shot", "home", 5) for _ in range(2)]
+    assert compute_game_stats("g1", events).teams[0].shooting_pct == 33.3
+
+
+def test_cli_requested_game_without_events(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "events.json"
+    path.write_text(json.dumps([e.model_dump() for e in SAMPLE]))
+    assert stats_cli.main(["missing", "--events", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "Game missing: 0 events" in out and out.count("(no events)") == 2
+
+
+def test_cli_only_reports_requested_games(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "events.json"
+    path.write_text(json.dumps([e.model_dump() for e in SAMPLE]))
+    assert stats_cli.main(["other", "--events", str(path), "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert [g["game_id"] for g in out] == ["other"] and out[0]["event_count"] == 1
+
+
+@pytest.mark.parametrize("content", ["", "not json", '[{"id": "x"}]', '{"a": 1}'])
+def test_cli_invalid_events_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], content: str
+) -> None:
+    path = tmp_path / "events.json"
+    path.write_text(content)
+    assert stats_cli.main(["--events", str(path)]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("Invalid events file") and err.count("\n") == 1
+
+
+def test_cli_empty_events_list(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "events.json"
+    path.write_text("[]")
+    assert stats_cli.main(["--events", str(path)]) == 1
+    assert "No tagged events found." in capsys.readouterr().err
+
+
+def test_cli_missing_events_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert stats_cli.main(["--events", str(tmp_path / "nope.json")]) == 1
+    assert "No such file" in capsys.readouterr().err
+
+
+def test_stats_route_nested_shooting_pct_and_empty_game(client: TestClient) -> None:
+    client.post("/games/g2/events", json={"type": "goal", "time_s": 1, "team": "away"})
+    body = client.get("/games/g2/stats").json()
+    home, away = body["teams"]
+    assert home["shooting_pct"] is None and home["unknown_cap"]["shooting_pct"] is None
+    assert away["shooting_pct"] == 100.0 and away["unknown_cap"]["shooting_pct"] == 100.0
+    empty = client.get("/games/none/stats").json()
+    assert empty["event_count"] == 0 and all(t["players"] == [] for t in empty["teams"])
