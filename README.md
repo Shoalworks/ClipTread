@@ -1,6 +1,6 @@
 # ClipTread
 
-Upload a water polo game video, tag shots, goals, exclusions and counterattacks,
+Upload a water polo game video, tag shots, goals, exclusions, counterattacks and turnovers,
 and get per-player stats and highlight reels. The first version is a fast manual
 tagging tool; each phase after that has the AI do more of the tagging.
 
@@ -49,17 +49,17 @@ The home page shows "Backend is up" when both are running.
 4. Play the video and tag events with the keyboard. Each tag is saved to the
    backend at the current video time.
 
-| Key                         | Action                                           |
-| --------------------------- | ------------------------------------------------ |
-| `S` / `G` / `E` / `C`       | Tag shot / goal / exclusion / counterattack      |
-| `H` / `A`                   | Set team to home / away                          |
-| `0`-`9`                     | Type cap number (two digits max)                 |
-| `Backspace`                 | Clear cap number                                 |
-| `N`                         | Cap number unknown                               |
-| `Space`                     | Play / pause                                     |
-| `←` / `→`                   | Seek back / forward 5 s                          |
-| `Shift` + `←` / `→`         | Seek back / forward 1 s                          |
-| `Z`                         | Undo (delete) the last event tagged this session |
+| Key                         | Action                                                 |
+| --------------------------- | ------------------------------------------------------ |
+| `S` / `G` / `E` / `C` / `T` | Tag shot / goal / exclusion / counterattack / turnover |
+| `H` / `A`                   | Set team to home / away                                |
+| `0`-`9`                     | Type cap number (two digits max)                       |
+| `Backspace`                 | Clear cap number                                       |
+| `N`                         | Cap number unknown                                     |
+| `Space`                     | Play / pause                                           |
+| `←` / `→`                   | Seek back / forward 5 s                                |
+| `Shift` + `←` / `→`         | Seek back / forward 1 s                                |
+| `Z`                         | Undo (delete) the last event tagged this session       |
 
 Shortcuts are ignored while you type in a text field. The event list next to the
 video is sorted by time: click a row to jump to 2 s before that event, or use its

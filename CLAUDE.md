@@ -7,7 +7,7 @@ either machine reads this file, so put lasting knowledge here, through a PR.
 ## The project
 
 Water polo video analysis. A coach or player uploads a game video; events
-(shot, goal, exclusion, counterattack) are tagged with team and cap number; the
+(shot, goal, exclusion, counterattack, turnover) are tagged with team and cap number; the
 app builds per-player stats and cuts highlight reels with FFmpeg.
 
 - Phase 1 (MVP): manual tagging tool plus a pretrained detector drawing boxes.
@@ -108,6 +108,11 @@ past ~200 lines, move topic detail into `.claude/rules/` (e.g. `ml.md`,
 `frontend.md`).
 
 ## Learned gotchas
+
+- Event types can be added freely, but never removed or renamed: saved rows are
+  rebuilt with `Event(**row)`, so an unknown old type makes listing that game fail.
+  Keep `backend/app/events.py`, `ml/cliptread_ml/events.py` and
+  `frontend/src/lib/events.ts` in sync with `docs/event-schema.md`.
 
 <!-- Add lasting lessons here in your PR: a command that trips people up, a
 library quirk, a decision and why. Keep each to one or two lines. -->

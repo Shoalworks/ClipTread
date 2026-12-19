@@ -7,8 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-EventType = Literal["shot", "goal", "exclusion", "counterattack"]
-EVENT_TYPES: tuple[str, ...] = ("shot", "goal", "exclusion", "counterattack")
+EventType = Literal["shot", "goal", "exclusion", "counterattack", "turnover"]
+EVENT_TYPES: tuple[str, ...] = ("shot", "goal", "exclusion", "counterattack", "turnover")
 
 Team = Literal["home", "away"]
 Source = Literal["human", "model"]

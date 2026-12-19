@@ -6,17 +6,21 @@ you review, and update `backend/app/events.py` in the same PR.
 
 ## Event
 
-| Field        | Type                                                     | Notes                                           |
-| ------------ | -------------------------------------------------------- | ----------------------------------------------- |
-| `id`         | string                                                   | Unique per event                                |
-| `game_id`    | string                                                   | Which game video it belongs to                  |
-| `type`       | `"shot"` \| `"goal"` \| `"exclusion"` \| `"counterattack"` | A goal is tagged as its own event, not a shot   |
-| `time_s`     | number ≥ 0                                               | Seconds from the start of the video             |
-| `team`       | `"home"` \| `"away"`                                     |                                                 |
-| `cap_number` | integer 1–99 or `null`                                   | `null` when the player is unknown               |
-| `source`     | `"human"` \| `"model"`                                   | Who created it                                  |
-| `confidence` | number 0–1 or `null`                                     | Set by models; `null` for human tags            |
-| `notes`      | string or `null`                                         | Free text                                       |
+| Field        | Type                                                                       | Notes                                         |
+| ------------ | -------------------------------------------------------------------------- | --------------------------------------------- |
+| `id`         | string                                                                     | Unique per event                              |
+| `game_id`    | string                                                                     | Which game video it belongs to                |
+| `type`       | `"shot"` \| `"goal"` \| `"exclusion"` \| `"counterattack"` \| `"turnover"` | A goal is tagged as its own event, not a shot |
+| `time_s`     | number ≥ 0                                                                 | Seconds from the start of the video           |
+| `team`       | `"home"` \| `"away"`                                                       |                                               |
+| `cap_number` | integer 1–99 or `null`                                                     | `null` when the player is unknown             |
+| `source`     | `"human"` \| `"model"`                                                     | Who created it                                |
+| `confidence` | number 0–1 or `null`                                                       | Set by models; `null` for human tags          |
+| `notes`      | string or `null`                                                           | Free text                                     |
+
+For a `turnover`, `team` and `cap_number` are the team and player who **lost**
+possession (a bad pass, offensive foul or shot-clock violation). Steals are not
+tracked separately yet. Tags saved before `turnover` was added stay valid.
 
 ## Example
 
