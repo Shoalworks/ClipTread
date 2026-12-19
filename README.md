@@ -72,14 +72,23 @@ disk. API details are in [`docs/api.md`](docs/api.md).
 
 ## Claude Code setup (one time per clone)
 
-We both use the [agent-skills](https://github.com/addyosmani/agent-skills) plugin
-by Addy Osmani (MIT): engineering workflow skills plus `/spec`, `/plan`, `/build`,
-`/test`, `/review` and `/ship` commands. The repo's `.claude/settings.json`
-already declares its marketplace and turns it on, so you only install it once.
+The repo ships its own Claude Code plugin, `cliptread-setup`
+([`plugins/cliptread-setup`](plugins/cliptread-setup)). Installing it also
+installs Addy Osmani's [agent-skills](https://github.com/addyosmani/agent-skills)
+(MIT): engineering workflow skills plus `/spec`, `/plan`, `/build`, `/test`,
+`/agent-skills:review` and `/ship`.
 
-**Easiest:** open Claude Code in the repo folder and accept the "trust this
-folder" prompt. Claude Code registers the marketplace from the settings file.
-Then run the setup script, which installs the plugin for this repo:
+Open Claude Code in the repo folder, accept the "trust this folder" prompt, and
+type:
+
+```
+/plugin install cliptread-setup --marketplace https://github.com/Shoalworks/ClipTread.git
+```
+
+Choose **project** scope if it asks, then run `/reload-plugins`. `/plugin` should
+list `cliptread-setup` and `agent-skills` under **Installed**.
+
+Prefer a terminal? These do the same thing:
 
 ```powershell
 # Windows PowerShell, from the repo folder
@@ -91,23 +100,9 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-claude.ps1
 bash scripts/setup-claude.sh
 ```
 
-The script works even if you skipped the trust step, and you can run it again
-any time to update. It clones over HTTPS, so you don't need GitHub SSH keys.
-Afterwards start a new Claude Code session (or run `/reload-plugins`). `/plugin`
-shows it under **Installed**. `/review` clashes with a built-in command, so use
-`/agent-skills:review` for the plugin's version.
-
-**Optional: Graphify.** [Graphify](https://claude.com/connectors/graphify) is a
-remote MCP server that lets Claude look up symbols, callers and the impact of a
-change in an indexed repo. It needs a Graphify account with this repo indexed and
-an OAuth sign-in, so it is not in the shared settings. To try it yourself:
-
-```bash
-claude mcp add --transport http --scope user graphify https://api.graphify.com/mcp
-```
-
-Then run `/mcp` in Claude Code and sign in. Or add it from the Claude connectors
-directory, which also makes it available in claude.ai.
+Why one step is still needed: Claude Code never downloads a plugin from another
+repo just because a committed settings file asks for it, so each person installs
+once. Running the command again later updates it.
 
 ## Checks (the same ones CI runs on every PR)
 
