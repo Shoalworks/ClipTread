@@ -1,4 +1,4 @@
-"""Command line: python -m cliptread_ml detect-shots VIDEO --goals goals.json"""
+"""Command line: python -m cliptread_ml detect-shots | score | extract-frames (see --help)"""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from .ball import BallDetector, WaterBallDetector, YellowBallDetector, open_vide
 from .camera import scan_registered
 from .evaluate import load_labels, score_shots
 from .events import load_events, save_events
+from .frames import build_dataset
 from .goals import load_goals
 from .shots import ShotParams, detect_shots, detect_shots_panning, shots_to_events
 
@@ -99,6 +100,27 @@ def _score(args: argparse.Namespace) -> int:
     return 0
 
 
+def _extract_frames(args: argparse.Namespace) -> int:
+    videos = [Path(v) for v in args.videos]
+    data = build_dataset(
+        videos,
+        Path(args.out),
+        game_ids=args.game_id,
+        every_s=args.every,
+        val_games=args.val_game,
+        test_games=args.test_game,
+        max_width=args.max_width,
+        quality=args.quality,
+    )
+    for w in data["warnings"]:
+        print(f"warning: {w}", file=sys.stderr)
+    for split in ("train", "val", "test"):
+        games = ", ".join(data["splits"][split]) or "none"
+        print(f"{split:5}  {data['frame_counts'][split]:5} frames  {games}", file=sys.stderr)
+    print(f"manifest -> {Path(args.out) / 'manifest.json'}", file=sys.stderr)
+    return 0
+
+
 def _mmss(t: float) -> str:
     m, s = divmod(t, 60)
     return f"{int(m):02d}:{s:05.2f}"
@@ -154,6 +176,23 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--offset", type=float, help="clip start in the game (default: from labels)")
     sc.add_argument("-v", "--verbose", action="store_true", help="list misses and false calls")
     sc.set_defaults(func=_score)
+
+    ef = sub.add_parser(
+        "extract-frames", help="save one frame every N seconds for labelling, split by game"
+    )
+    ef.add_argument("videos", nargs="+", help="one video per game")
+    ef.add_argument("--out", required=True, help="output folder, e.g. data/frames")
+    ef.add_argument(
+        "--every", type=float, default=2.0, help="seconds between frames (default %(default)s)"
+    )
+    ef.add_argument(
+        "--game-id", action="append", help="game id per video, in order (default: file name)"
+    )
+    ef.add_argument("--val-game", action="append", help="put this game in val (repeatable)")
+    ef.add_argument("--test-game", action="append", help="put this game in test (repeatable)")
+    ef.add_argument("--max-width", type=int, help="shrink wider frames to this width")
+    ef.add_argument("--quality", type=int, default=92, help="JPEG quality (default %(default)s)")
+    ef.set_defaults(func=_extract_frames)
 
     return ap
 
