@@ -1,6 +1,6 @@
 # ClipTread
 
-Upload a water polo game video, tag shots, goals, exclusions and counterattacks,
+Upload a water polo game video, tag shots, goals, exclusions, counterattacks and turnovers,
 and get per-player stats and highlight reels. The first version is a fast manual
 tagging tool; each phase after that has the AI do more of the tagging.
 
@@ -51,7 +51,7 @@ The home page shows "Backend is up" when both are running.
 
 | Key                         | Action                                           |
 | --------------------------- | ------------------------------------------------ |
-| `S` / `G` / `E` / `C`       | Tag shot / goal / exclusion / counterattack      |
+| `S` / `G` / `E` / `C` / `T` | Tag shot / goal / exclusion / counterattack / turnover |
 | `H` / `A`                   | Set team to home / away                          |
 | `0`-`9`                     | Type cap number (two digits max)                 |
 | `Backspace`                 | Clear cap number                                 |

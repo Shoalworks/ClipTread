@@ -16,7 +16,7 @@ def test_health() -> None:
 
 def test_event_types() -> None:
     res = client.get("/event-types")
-    assert res.json() == ["shot", "goal", "exclusion", "counterattack"]
+    assert res.json() == ["shot", "goal", "exclusion", "counterattack", "turnover"]
 
 
 def test_event_rejects_unknown_type() -> None:

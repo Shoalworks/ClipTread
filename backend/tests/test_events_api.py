@@ -70,6 +70,15 @@ def test_list_games(client: TestClient) -> None:
     ]
 
 
+def test_create_turnover(client: TestClient) -> None:
+    res = client.post(
+        "/games/g1/events", json={"type": "turnover", "time_s": 42, "team": "away", "cap_number": 9}
+    )
+    assert res.status_code == 201
+    assert res.json()["type"] == "turnover"
+    assert client.get("/games/g1/events").json()[0]["type"] == "turnover"
+
+
 @pytest.mark.parametrize(
     "payload",
     [

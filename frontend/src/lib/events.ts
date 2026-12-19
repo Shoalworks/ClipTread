@@ -1,7 +1,7 @@
 // Client for the events API. Shapes mirror docs/event-schema.md and backend/app/events.py.
 import { API_URL } from "./api";
 
-export const EVENT_TYPES = ["shot", "goal", "exclusion", "counterattack"] as const;
+export const EVENT_TYPES = ["shot", "goal", "exclusion", "counterattack", "turnover"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 export type Team = "home" | "away";
 

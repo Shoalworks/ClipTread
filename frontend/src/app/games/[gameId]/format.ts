@@ -13,6 +13,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   goal: "Goal",
   exclusion: "Exclusion",
   counterattack: "Counterattack",
+  turnover: "Turnover",
 };
 
 export const EVENT_KEYS: Record<EventType, string> = {
@@ -20,6 +21,7 @@ export const EVENT_KEYS: Record<EventType, string> = {
   goal: "G",
   exclusion: "E",
   counterattack: "C",
+  turnover: "T",
 };
 
 export function formatCap(cap: number | null): string {

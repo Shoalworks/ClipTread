@@ -7,7 +7,7 @@ either machine reads this file, so put lasting knowledge here, through a PR.
 ## The project
 
 Water polo video analysis. A coach or player uploads a game video; events
-(shot, goal, exclusion, counterattack) are tagged with team and cap number; the
+(shot, goal, exclusion, counterattack, turnover) are tagged with team and cap number; the
 app builds per-player stats and cuts highlight reels with FFmpeg.
 
 - Phase 1 (MVP): manual tagging tool plus a pretrained detector drawing boxes.

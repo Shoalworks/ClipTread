@@ -29,7 +29,7 @@ import type { PlayerHandle, VideoSource } from "./player";
 import styles from "./tagger.module.css";
 import { YouTubePlayer } from "./youtube-player";
 
-const KEY_TO_EVENT: Record<string, EventType> = { s: "shot", g: "goal", e: "exclusion", c: "counterattack" };
+const KEY_TO_EVENT: Record<string, EventType> = { s: "shot", g: "goal", e: "exclusion", c: "counterattack", t: "turnover" };
 const SEEK_BEFORE_EVENT_S = 2;
 
 // The YouTube link for each game is remembered in this browser, so reopening the game reloads it.
@@ -414,9 +414,9 @@ export function Tagger({ gameId }: { gameId: string }) {
             <summary>Keyboard shortcuts</summary>
             <dl>
               <dt>
-                <kbd>S</kbd> <kbd>G</kbd> <kbd>E</kbd> <kbd>C</kbd>
+                <kbd>S</kbd> <kbd>G</kbd> <kbd>E</kbd> <kbd>C</kbd> <kbd>T</kbd>
               </dt>
-              <dd>Shot, goal, exclusion, counterattack</dd>
+              <dd>Shot, goal, exclusion, counterattack, turnover</dd>
               <dt>
                 <kbd>H</kbd> / <kbd>A</kbd>
               </dt>

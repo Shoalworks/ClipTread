@@ -63,7 +63,7 @@ Create an event. The body is an `EventCreate`:
 
 | Field        | Type                                                       | Required | Notes                     |
 | ------------ | ---------------------------------------------------------- | -------- | ------------------------- |
-| `type`       | `"shot"` \| `"goal"` \| `"exclusion"` \| `"counterattack"` | yes      |                           |
+| `type`       | `"shot"` \| `"goal"` \| `"exclusion"` \| `"counterattack"` \| `"turnover"` | yes      |                           |
 | `time_s`     | number ≥ 0                                                 | yes      | Seconds from video start  |
 | `team`       | `"home"` \| `"away"`                                       | yes      |                           |
 | `cap_number` | integer 1-99 or `null`                                     | no       | Default `null` (unknown)  |
