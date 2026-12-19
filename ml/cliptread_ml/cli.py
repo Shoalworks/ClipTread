@@ -16,14 +16,20 @@ from .goals import load_goals
 from .shots import ShotParams, detect_shots, detect_shots_panning, shots_to_events
 
 
+def make_detector(args: argparse.Namespace) -> BallDetector:
+    if args.detector == "yolo":
+        from .yolo_ball import YoloBallDetector
+
+        return YoloBallDetector(args.weights, conf=args.conf, imgsz=args.imgsz)
+    return WaterBallDetector() if args.detector == "water" else YellowBallDetector()
+
+
 def _detect_shots(args: argparse.Namespace) -> int:
     setup = load_goals(args.goals)
     cap, info = open_video(args.video)
     cap.release()
 
-    detector: BallDetector = (
-        WaterBallDetector() if args.detector == "water" else YellowBallDetector()
-    )
+    detector = make_detector(args)
     params = ShotParams(shot_speed=args.shot_speed, min_alignment=args.min_alignment)
     panning = setup.goals[0].ref_time_s is not None
     if panning:
@@ -98,7 +104,7 @@ def _mmss(t: float) -> str:
     return f"{int(m):02d}:{s:05.2f}"
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="cliptread_ml")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -111,9 +117,17 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--every", type=int, default=1, help="analyse every Nth frame (default 1)")
     d.add_argument(
         "--detector",
-        choices=["water", "yellow"],
+        choices=["water", "yellow", "yolo"],
         default="water",
-        help="ball finder: yellow inside the water (default) or any yellow (the first baseline)",
+        help="ball finder: yellow inside the water (default), any yellow (the first baseline)"
+        " or a trained YOLO model (needs --weights)",
+    )
+    d.add_argument("--weights", help="YOLO weights (best.pt) for --detector yolo")
+    d.add_argument(
+        "--conf", type=float, default=0.25, help="YOLO box confidence (default %(default)s)"
+    )
+    d.add_argument(
+        "--imgsz", type=int, default=1280, help="YOLO inference size (default %(default)s)"
     )
     d.add_argument("--track-csv", help="also write the raw ball track for debugging")
     d.add_argument(
@@ -141,5 +155,12 @@ def main(argv: list[str] | None = None) -> int:
     sc.add_argument("-v", "--verbose", action="store_true", help="list misses and false calls")
     sc.set_defaults(func=_score)
 
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = build_parser()
     args = ap.parse_args(argv)
+    if getattr(args, "detector", None) == "yolo" and not args.weights:
+        ap.error("--detector yolo needs --weights PATH (best.pt from scripts/train_ball.py)")
     return args.func(args)
