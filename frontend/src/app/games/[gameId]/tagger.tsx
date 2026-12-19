@@ -1,7 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { type ChangeEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   EVENT_TYPES,
   type EventType,
@@ -11,12 +21,24 @@ import {
   deleteEvent,
   listEvents,
 } from "@/lib/events";
+import { parseYouTubeId } from "@/lib/youtube";
 import { EventList } from "./event-list";
+import { FilePlayer } from "./file-player";
 import { EVENT_KEYS, EVENT_LABELS, describeEvent, formatTime } from "./format";
+import type { PlayerHandle, VideoSource } from "./player";
 import styles from "./tagger.module.css";
+import { YouTubePlayer } from "./youtube-player";
 
 const KEY_TO_EVENT: Record<string, EventType> = { s: "shot", g: "goal", e: "exclusion", c: "counterattack" };
 const SEEK_BEFORE_EVENT_S = 2;
+
+// The YouTube link for each game is remembered in this browser, so reopening the game reloads it.
+const youTubeKey = (gameId: string) => `cliptread:youtube:${gameId}`;
+
+function subscribeToStorage(onChange: () => void): () => void {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
 
 function byTime(a: GameEvent, b: GameEvent): number {
   return a.time_s - b.time_s;
@@ -41,9 +63,17 @@ function parseCap(text: string): { ok: true; cap: number | null } | { ok: false 
 }
 
 export function Tagger({ gameId }: { gameId: string }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [videoUrl, setVideoUrl] = useState<string | null>(null);
-  const [videoName, setVideoName] = useState<string>("");
+  const playerRef = useRef<PlayerHandle | null>(null);
+  const [pickedSource, setSource] = useState<VideoSource | null>(null);
+  // Until the user picks a video, fall back to the YouTube video last used for this game.
+  const savedYouTubeId = useSyncExternalStore(
+    subscribeToStorage,
+    () => window.localStorage.getItem(youTubeKey(gameId)),
+    () => null,
+  );
+  const source: VideoSource | null =
+    pickedSource ?? (savedYouTubeId ? { kind: "youtube", videoId: savedYouTubeId } : null);
+  const [youTubeText, setYouTubeText] = useState("");
   const [currentTime, setCurrentTime] = useState(0);
 
   const [events, setEvents] = useState<GameEvent[]>([]);
@@ -73,27 +103,65 @@ export function Tagger({ gameId }: { gameId: string }) {
     };
   }, [gameId]);
 
-  // Revoke the object URL when the video changes or the page unmounts.
+  // Revoke a file's object URL when the video changes or the page unmounts.
   useEffect(() => {
-    if (!videoUrl) return;
-    return () => URL.revokeObjectURL(videoUrl);
-  }, [videoUrl]);
+    if (pickedSource?.kind !== "file") return;
+    return () => URL.revokeObjectURL(pickedSource.url);
+  }, [pickedSource]);
+
+  // Clicking the YouTube embed moves keyboard focus into its iframe, where our shortcuts
+  // can't hear keys. Take focus back right away so tagging keeps working.
+  useEffect(() => {
+    const onBlur = () => {
+      window.setTimeout(() => {
+        const active = document.activeElement;
+        if (active instanceof HTMLIFrameElement) {
+          active.blur();
+          window.focus();
+        }
+      }, 0);
+    };
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, []);
+
+  // Stable callbacks: the players re-create themselves when these change.
+  const handlePlayerReady = useCallback((player: PlayerHandle | null) => {
+    playerRef.current = player;
+  }, []);
+  const handlePlayerError = useCallback((message: string) => setError(message), []);
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setVideoUrl(URL.createObjectURL(file));
-    setVideoName(file.name);
+    setSource({ kind: "file", url: URL.createObjectURL(file), name: file.name });
     setCurrentTime(0);
+    setError("");
     setStatus(`Loaded ${file.name}`);
     // Return focus to the page so shortcuts work right away.
     e.target.blur();
   }
 
+  function handleYouTubeSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const videoId = parseYouTubeId(youTubeText);
+    if (!videoId) {
+      setError("That doesn't look like a YouTube link. Try https://www.youtube.com/watch?v=...");
+      return;
+    }
+    window.localStorage.setItem(youTubeKey(gameId), videoId);
+    setSource({ kind: "youtube", videoId });
+    setCurrentTime(0);
+    setError("");
+    setStatus("Loaded YouTube video");
+    // Leave the text field so shortcuts work right away.
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
   async function tag(type: EventType) {
-    const video = videoRef.current;
-    if (!videoUrl || !video) {
-      setError("Pick a video file first.");
+    const video = playerRef.current;
+    if (!video) {
+      setError("Load a video first.");
       return;
     }
     const parsed = parseCap(capText);
@@ -101,7 +169,7 @@ export function Tagger({ gameId }: { gameId: string }) {
       setError("Cap number must be 1-99, or empty for unknown.");
       return;
     }
-    const time = Math.round(video.currentTime * 10) / 10;
+    const time = Math.round(video.currentTime() * 10) / 10;
     setError("");
     try {
       const created = await createEvent(gameId, {
@@ -141,32 +209,35 @@ export function Tagger({ gameId }: { gameId: string }) {
   }
 
   function seekTo(seconds: number) {
-    const video = videoRef.current;
+    const video = playerRef.current;
     if (!video) return;
-    const max = Number.isFinite(video.duration) ? video.duration : Infinity;
-    video.currentTime = Math.min(max, Math.max(0, seconds));
+    const duration = video.duration();
+    const max = Number.isFinite(duration) ? duration : Infinity;
+    const target = Math.min(max, Math.max(0, seconds));
+    video.seek(target);
+    setCurrentTime(target);
   }
 
   function seekBy(delta: number) {
-    const video = videoRef.current;
-    if (video) seekTo(video.currentTime + delta);
+    const video = playerRef.current;
+    if (video) seekTo(video.currentTime() + delta);
   }
 
   function togglePlay() {
-    const video = videoRef.current;
-    if (!video || !videoUrl) return;
-    if (video.paused) video.play().catch(() => setError("Could not play the video."));
+    const video = playerRef.current;
+    if (!video) return;
+    if (video.paused()) video.play();
     else video.pause();
   }
 
   function jumpToEvent(event: GameEvent) {
-    const video = videoRef.current;
-    if (!video || !videoUrl) {
-      setError("Pick a video file first.");
+    const video = playerRef.current;
+    if (!video) {
+      setError("Load a video first.");
       return;
     }
     seekTo(event.time_s - SEEK_BEFORE_EVENT_S);
-    video.play().catch(() => setError("Could not play the video."));
+    video.play();
   }
 
   function typeCapDigit(digit: string) {
@@ -202,15 +273,16 @@ export function Tagger({ gameId }: { gameId: string }) {
     return () => window.removeEventListener("keydown", listener);
   }, []);
 
+  const hasVideo = source !== null;
   // Row nearest to the playhead, highlighted in the list.
   const activeId = useMemo(() => {
-    if (!videoUrl || events.length === 0) return null;
+    if (!hasVideo || events.length === 0) return null;
     let best = events[0];
     for (const e of events) {
       if (Math.abs(e.time_s - currentTime) < Math.abs(best.time_s - currentTime)) best = e;
     }
     return best.id;
-  }, [events, currentTime, videoUrl]);
+  }, [events, currentTime, hasVideo]);
 
   return (
     <main className={styles.page}>
@@ -223,25 +295,53 @@ export function Tagger({ gameId }: { gameId: string }) {
 
       <div className={styles.layout}>
         <section className={styles.videoColumn}>
-          <label className={styles.filePicker}>
-            Video file (stays on your computer, nothing is uploaded):{" "}
-            <input type="file" accept="video/*" onChange={handleFileChange} />
-          </label>
-          {videoUrl ? (
-            <video
-              ref={videoRef}
-              className={styles.video}
-              src={videoUrl}
-              controls
-              onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-              onSeeked={(e) => setCurrentTime(e.currentTarget.currentTime)}
-            />
-          ) : (
-            <div className={styles.videoPlaceholder}>Pick a local video file to start tagging.</div>
-          )}
-          {videoUrl && (
+          <div className={styles.sources}>
+            <label className={styles.filePicker}>
+              Video file (stays on your computer, nothing is uploaded):{" "}
+              <input type="file" accept="video/*" onChange={handleFileChange} />
+            </label>
+            <form className={styles.youtubeForm} onSubmit={handleYouTubeSubmit}>
+              <label htmlFor="youtube-link">or a YouTube link:</label>
+              <input
+                id="youtube-link"
+                type="text"
+                inputMode="url"
+                placeholder="https://www.youtube.com/watch?v=..."
+                value={youTubeText}
+                onChange={(e) => setYouTubeText(e.target.value)}
+              />
+              <button type="submit">Load</button>
+            </form>
             <p className={styles.muted}>
-              {videoName} · {formatTime(currentTime)}
+              Game footage with minors should be <strong>unlisted</strong> on YouTube, not public.
+              Private videos can&apos;t be embedded.
+            </p>
+          </div>
+          {source?.kind === "file" && (
+            <FilePlayer
+              url={source.url}
+              onReady={handlePlayerReady}
+              onTime={setCurrentTime}
+              onError={handlePlayerError}
+            />
+          )}
+          {source?.kind === "youtube" && (
+            <YouTubePlayer
+              videoId={source.videoId}
+              onReady={handlePlayerReady}
+              onTime={setCurrentTime}
+              onError={handlePlayerError}
+            />
+          )}
+          {!source && (
+            <div className={styles.videoPlaceholder}>
+              Pick a local video file or paste a YouTube link to start tagging.
+            </div>
+          )}
+          {source && (
+            <p className={styles.muted}>
+              {source.kind === "file" ? source.name : `YouTube ${source.videoId}`} ·{" "}
+              {formatTime(currentTime)}
             </p>
           )}
 

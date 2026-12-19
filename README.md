@@ -41,8 +41,11 @@ The home page shows "Backend is up" when both are running.
 2. Open http://localhost:3000. The home page lists games that already have
    events. Click one, or type a new game id (letters, digits, `-` and `_`, e.g.
    `2027-01-10-vs-boulder`) and press **Open**.
-3. On the game page, pick the game video from your computer. It plays straight
-   from your disk: **the video is never uploaded** (game footage includes minors).
+3. On the game page, pick the game video from your computer, or paste a YouTube
+   link. A local file plays straight from your disk: **it is never uploaded**
+   (game footage includes minors). On YouTube, keep game footage **unlisted**,
+   not public; private videos can't be embedded. The page remembers each game's
+   YouTube link in your browser.
 4. Play the video and tag events with the keyboard. Each tag is saved to the
    backend at the current video time.
 
