@@ -11,7 +11,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import store
 from app.config import settings
-from app.events import EVENT_TYPES, Event, EventCreate, GameSummary
+from app.events import EVENT_TYPES, Event, EventCreate, GameSummary, Source
+from app.stats import GameStats, compute_game_stats
 
 app = FastAPI(title="ClipTread API", version=settings.version)
 
@@ -49,6 +50,12 @@ def list_games(db: Db) -> list[GameSummary]:
 def list_events(game_id: GameId, db: Db) -> list[Event]:
     """All events for a game, sorted by time."""
     return store.list_events(db, game_id)
+
+
+@app.get("/games/{game_id}/stats")
+def game_stats(game_id: GameId, db: Db, source: Source | None = None) -> GameStats:
+    """Team and per-player stats for a game. `source` limits it to human or model tags."""
+    return compute_game_stats(game_id, store.list_events(db, game_id), source)
 
 
 @app.post("/games/{game_id}/events", status_code=status.HTTP_201_CREATED)
