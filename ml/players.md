@@ -50,6 +50,54 @@ eye from one crop per track. Caps are only 10 to 15 pixels wide at 1080p, so
 the colour vote is noisy; tracking caps directly was tried and dropped for
 the same reason.
 
+## Learned cap colour (optional)
+
+The colour rule misses many caps, so there is a small classifier trained on
+hand labels instead. Without a model nothing changes; with `--cap-model` each
+frame's vote comes from the classifier and votes count once each.
+
+```bash
+# 1. crops: a few per track, spread over time; neutral game and clip ids only
+uv run python -m cliptread_ml.capset export data/a.mp4 data/a.players.json \
+    --game game-a --clip a1 --dir data/capset
+uv run python -m cliptread_ml.capset export data/b.mp4 data/b.players.json \
+    --game game-b --clip b1 --dir data/capset
+# 2. one HTML page with every crop inside; open it, press R / W / U, Export
+uv run python -m cliptread_ml.capset page data/capset --out data/capset/label.html
+# 3. score by game (train on one game, test on the other), then train on all
+uv run python -m cliptread_ml.capclf evaluate data/capset cap-labels.json
+uv run python -m cliptread_ml.capclf train data/capset cap-labels.json --out data/cap-model.json
+# 4. use it
+uv run python -m cliptread_ml.track_players data/clip.mp4 --team red=home --team white=away \
+    --cap-model data/cap-model.json
+```
+
+| Step | Module | What it does |
+| --- | --- | --- |
+| Crops | `capset.py` | Up to 6 crops per track, 1.5 s apart, skipping boxes under 16 px. Each is a square 2.2 times the box, shrunk to 224 px at most, saved as JPG with `manifest.json` (game, clip, time, track, box). |
+| Page | `capset_page.html` | Offline page: one crop at a time, pixelated and large, with the box dashed. R red, W white, U unsure or not one swimmer, Backspace undo. Progress stays in the browser; Export downloads `cap-labels.json` (crop id to label). |
+| Model | `capclf.py` | 25 colour numbers per box from its non-water pixels (share and biggest blob of red, maroon, white, beige, skin and dark; coarse hue, saturation and value histograms), then a class-balanced logistic regression in numpy. No vote when P(red) is between 0.35 and 0.65. The model is a small JSON file. |
+
+Crops, labels, the page and the model come from game film: keep them in `data/`,
+out of git and off the web.
+
+First check, on 106 crops labelled red or white by Claude from contact sheets
+(38 more marked unsure), not yet by a coach. Game A is 1080p, game B 540p.
+Train on one game, test on the other:
+
+| Test game | Method | Red P / R / F1 | White P / R / F1 | Right | No vote |
+| --- | --- | --- | --- | --- | --- |
+| A (52 crops) | colour rule | 0.96 / 0.66 / 0.78 | 0.50 / 0.18 / 0.26 | 50% | 42% |
+| A | classifier | 0.97 / 0.83 / 0.89 | 0.85 / 0.65 / 0.73 | 77% | 17% |
+| A | classifier, always votes | 0.91 / 0.86 / 0.88 | 0.74 / 0.82 / 0.78 | 85% | 0% |
+| B (54 crops) | colour rule | 1.00 / 0.32 / 0.49 | 0.63 / 0.74 / 0.68 | 50% | 31% |
+| B | classifier | 0.90 / 0.90 / 0.90 | 0.85 / 0.74 / 0.79 | 83% | 6% |
+| B | classifier, always votes | 0.88 / 0.90 / 0.89 | 0.86 / 0.83 / 0.84 | 87% | 0% |
+
+The rule was run on the same JPG crops; on the original frames it scores about
+the same (60% on A, 50% on B). These labels are a stand-in: replace them with
+a coach's labels on the full page (about 340 crops) and rerun `evaluate`.
+
 ## Known gaps and guesses
 
 - Goalkeepers wear red caps, so the goalie of the white-capped team reads as
