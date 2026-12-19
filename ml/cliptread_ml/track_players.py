@@ -25,7 +25,7 @@ import numpy as np
 from .caps import COLOURS, cap_colour, cap_vote
 from .motion import CameraMotion
 from .swimmers import PersonDetector, find_swimmers
-from .tracking import Tracker, TrackParams
+from .tracking import StitchParams, Tracker, TrackParams, stitch_tracks
 
 DRAW = {"red": (40, 40, 230), "white": (245, 245, 245), "dark": (60, 60, 60)}
 
@@ -41,6 +41,8 @@ class PlayerTrack:
     # [time_s, x1, y1, x2, y2, score] per sampled frame where the swimmer was seen
     boxes: list[list[float]]
     cap_number: int | None = None  # filled in by hand until number reading lands
+    # times where two pieces of track were joined after tracking; check these first
+    joined_at_s: list[float] = field(default_factory=list)
 
 
 @dataclass
@@ -79,6 +81,7 @@ def track_video(
     every: int = 6,
     teams: dict[str, str] | None = None,
     params: TrackParams | None = None,
+    stitch: StitchParams | None = None,
     min_seen: int = 5,
     overlay: str | None = None,
     log: bool = False,
@@ -88,7 +91,8 @@ def track_video(
     tracker = Tracker(params)
     motion = CameraMotion()
     times: dict[int, float] = {}
-    writer = None
+    to_ref: dict[int, np.ndarray] = {}  # frame pixels -> first sampled frame's pixels
+    ref = np.eye(3)
     width = height = 0
     fps = cv2.VideoCapture(video).get(cv2.CAP_PROP_FPS) or 30.0
 
@@ -96,31 +100,27 @@ def track_video(
         height, width = frame.shape[:2]
         times[idx] = t
         cam = motion.update(frame)
+        ref = ref @ np.linalg.inv(np.vstack([cam, [0.0, 0.0, 1.0]]))
+        to_ref[idx] = ref
         boxes = find_swimmers(frame, detector)
         tracker.update(idx, boxes, cam, [cap_vote(frame, b, colours) for b in boxes])
-        if overlay:
-            if writer is None:
-                writer = cv2.VideoWriter(
-                    overlay, cv2.VideoWriter_fourcc(*"mp4v"), fps / every, (width, height)
-                )
-            _draw(frame, tracker, colours, t)
-            writer.write(frame)
         if log and n % 50 == 0:
             print(
                 f"  {t:7.1f}s  {len(boxes)} swimmers, {len(tracker.active)} tracks", file=sys.stderr
             )
-    if writer is not None:
-        writer.release()
 
+    tracks = [t for t in tracker.all_tracks() if len(t.observations) >= 2]
+    tracks = stitch_tracks(tracks, to_ref, tracker.params, stitch)
     out = []
-    for tr in tracker.all_tracks():
+    tracks = sorted(tracks, key=lambda t: t.observations[0][0])
+    for tr in tracks:
         if len(tr.observations) < min_seen:
             continue
         v = {c: tr.votes.get(c, 0) for c in colours}
         colour = cap_colour(v, colours)
         out.append(
             PlayerTrack(
-                id=tr.id,
+                id=len(out) + 1,
                 cap_colour=colour,
                 team=teams.get(colour),
                 colour_votes=v,
@@ -130,28 +130,46 @@ def track_video(
                     [round(times[i], 3), *(round(c, 1) for c in b.as_array()), round(b.score, 3)]
                     for i, b in tr.observations
                 ],
+                joined_at_s=[round(times[i], 3) for i in tr.joins],
             )
         )
-    return PlayersFile(
+    result = PlayersFile(
         video=Path(video).name,
         sample_fps=round(fps / every, 3),
         frame_width=width,
         frame_height=height,
         tracks=out,
     )
+    if overlay:
+        write_overlay(video, result, every, overlay)
+    return result
 
 
-def _draw(frame, tracker, colours, t) -> None:
-    for tr in tracker.active:
-        if tr.misses:
-            continue
-        colour = cap_colour(tr.votes, colours)
-        bgr = DRAW.get(colour, (0, 200, 255))
-        x1, y1, x2, y2 = (int(v) for v in tr.box)
-        cv2.rectangle(frame, (x1, y1), (x2, y2), bgr, 2)
-        cv2.putText(frame, str(tr.id), (x1, y1 - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 4)
-        cv2.putText(frame, str(tr.id), (x1, y1 - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.8, bgr, 2)
-    cv2.putText(frame, f"{t:6.1f}s", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
+def write_overlay(video: str, result: PlayersFile, every: int, path: str) -> None:
+    """Draw each final track's box, ID and cap colour on the sampled frames."""
+    seen: dict[float, list[tuple[PlayerTrack, list[float]]]] = {}
+    for tr in result.tracks:
+        for row in tr.boxes:
+            seen.setdefault(row[0], []).append((tr, row))
+    fps = result.sample_fps
+    writer = cv2.VideoWriter(
+        path, cv2.VideoWriter_fourcc(*"mp4v"), fps, (result.frame_width, result.frame_height)
+    )
+    for _, t, frame in sampled_frames(video, every):
+        for tr, (_, x1, y1, x2, y2, _) in seen.get(round(t, 3), []):
+            bgr = DRAW.get(tr.cap_colour, (0, 200, 255))
+            p1, p2 = (int(x1), int(y1)), (int(x2), int(y2))
+            cv2.rectangle(frame, p1, p2, bgr, 2)
+            label = str(tr.id)
+            cv2.putText(
+                frame, label, (p1[0], p1[1] - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 4
+            )
+            cv2.putText(frame, label, (p1[0], p1[1] - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.8, bgr, 2)
+        cv2.putText(
+            frame, f"{t:6.1f}s", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2
+        )
+        writer.write(frame)
+    writer.release()
 
 
 def _parse_team(s: str) -> tuple[str, str]:

@@ -11,10 +11,13 @@ A small ByteTrack-style tracker, written out so it is easy to read and tune:
    the leftover tracks.
 4. New confident detections start tracks; tracks unseen for `max_misses`
    sampled frames end.
+5. After the whole video, `stitch_tracks` joins a track that ended to one
+   that started soon after in the same place (after undoing the camera
+   motion), with a compatible cap colour.
 
-Guesses to check: every threshold in `TrackParams`. Re-identifying a swimmer
-who leaves the picture during a pan is not handled; they come back with a
-new ID.
+Guesses to check: every threshold in `TrackParams` and `StitchParams`,
+tuned on two clips of one game. A swimmer who is out of the picture for more
+than 3 s comes back with a new ID.
 """
 
 from __future__ import annotations
@@ -29,11 +32,11 @@ from .swimmers import Box
 
 @dataclass(frozen=True)
 class TrackParams:
-    high_score: float = 0.4  # detections above this can start a track
+    high_score: float = 0.5  # detections above this can start a track
     min_iou: float = 0.1
     max_centre_dist: float = 0.7  # in mean box diagonals, used when boxes don't overlap
     max_misses: int = 20  # sampled frames a track may go unseen (2 s at 10 fps)
-    velocity_smoothing: float = 0.6
+    velocity_smoothing: float = 0.8
     # A track whose cap colour is settled (enough votes, mostly one colour) pays this
     # extra cost to take a detection of another colour, so crossing swimmers of
     # different teams are less likely to swap IDs.
@@ -51,6 +54,7 @@ class Track:
     misses: int = 0
     observations: list[tuple[int, Box]] = field(default_factory=list)
     votes: dict[str, int] = field(default_factory=dict)
+    joins: list[int] = field(default_factory=list)  # frames where stitch_tracks joined pieces
 
     def settled_label(self, params: TrackParams) -> str | None:
         total = sum(self.votes.values())
@@ -171,11 +175,104 @@ class Tracker:
         k = self.params.velocity_smoothing
         if label:
             t.votes[label] = t.votes.get(label, 0) + 1
-        # t.box holds the prediction, so new - t.box is the error in the velocity.
+        # t.box holds the prediction, so the centre difference is the error in the
+        # velocity. Only the centre moves: box size jumps when the detector switches
+        # between a swimmer's head and whole body, and is not motion.
         if t.misses == 0 and t.observations:
-            t.velocity = t.velocity + (1 - k) * (new - t.box)
+            err = (new[:2] + new[2:]) / 2 - (t.box[:2] + t.box[2:]) / 2
+            v = t.velocity[:2] + (1 - k) * err
+            t.velocity = np.concatenate([v, v])
         t.box, t.score, t.misses = new, b.score, 0
         t.observations.append((frame_idx, b))
 
     def all_tracks(self) -> list[Track]:
         return sorted(self.finished + self.active, key=lambda t: t.id)
+
+
+@dataclass(frozen=True)
+class StitchParams:
+    max_gap: int = 30  # sampled frames between the end of one track and the start of the next
+    # Allowed distance, in the earlier track's median box heights: base + per_frame * gap.
+    base_dist: float = 0.5
+    per_frame_dist: float = 0.05
+
+
+def _centre(b: Box) -> np.ndarray:
+    return np.array([(b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2])
+
+
+def stitch_tracks(
+    tracks: list[Track],
+    to_ref: dict[int, np.ndarray],
+    params: TrackParams | None = None,
+    stitch: StitchParams | None = None,
+) -> list[Track]:
+    """Join tracks that are one swimmer whose ID broke, after tracking has finished.
+
+    `to_ref[frame]` is a 3x3 transform from that frame's pixels to the first
+    frame's, so positions before and after a pan can be compared. A track that
+    ends is joined to one that starts within `max_gap` frames, close enough for
+    a swimmer to have moved there, and not settled on the other cap colour.
+    The closest pairs join first; each track joins at most one before and one after.
+    """
+    params = params or TrackParams()
+    s = stitch or StitchParams()
+
+    def ref(frame: int, b: Box) -> np.ndarray:
+        x, y = _centre(b)
+        p = to_ref[frame] @ np.array([x, y, 1.0])
+        return p[:2] / p[2]
+
+    by_start = sorted(tracks, key=lambda t: t.observations[0][0])
+    frames = sorted(to_ref)
+    step = frames[1] - frames[0] if len(frames) > 1 else 1
+    pairs = []
+    for a in tracks:
+        end, last = a.observations[-1]
+        height = float(np.median([b.y2 - b.y1 for _, b in a.observations]))
+        la = a.settled_label(params)
+        for b in by_start:
+            start, first = b.observations[0]
+            gap = (start - end) // step
+            if b is a or gap < 1:
+                continue
+            if gap > s.max_gap:
+                break
+            lb = b.settled_label(params)
+            if la and lb and la != lb:
+                continue
+            d = float(np.linalg.norm(ref(end, last) - ref(start, first))) / max(height, 1.0)
+            if d <= s.base_dist + s.per_frame_dist * gap:
+                pairs.append((d + 0.02 * gap, a.id, b.id))
+    pairs.sort()
+
+    nxt: dict[int, int] = {}
+    prev: dict[int, int] = {}
+    for _, a_id, b_id in pairs:
+        if a_id in nxt or b_id in prev:
+            continue
+        # don't close a loop
+        head = a_id
+        while head in prev:
+            head = prev[head]
+        if head == b_id:
+            continue
+        nxt[a_id], prev[b_id] = b_id, a_id
+
+    by_id = {t.id: t for t in tracks}
+    out = []
+    for t in sorted(tracks, key=lambda t: t.id):
+        if t.id in prev:
+            continue
+        merged = Track(t.id, t.box, t.score, observations=list(t.observations), votes=dict(t.votes))
+        cur = t.id
+        while cur in nxt:
+            cur = nxt[cur]
+            nxt_t = by_id[cur]
+            merged.joins.append(nxt_t.observations[0][0])
+            merged.observations += nxt_t.observations
+            for k, v in nxt_t.votes.items():
+                merged.votes[k] = merged.votes.get(k, 0) + v
+            merged.box, merged.score = nxt_t.box, nxt_t.score
+        out.append(merged)
+    return out

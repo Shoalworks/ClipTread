@@ -7,9 +7,9 @@ import numpy as np
 
 from cliptread_ml.caps import cap_colour, cap_vote
 from cliptread_ml.motion import IDENTITY, CameraMotion, warp_box
-from cliptread_ml.swimmers import Box, find_swimmers, merge_fragments, water_around, water_mask
+from cliptread_ml.swimmers import Box, dedupe_boxes, find_swimmers, water_around, water_mask
 from cliptread_ml.track_players import main, track_video
-from cliptread_ml.tracking import Tracker, TrackParams
+from cliptread_ml.tracking import StitchParams, Tracker, TrackParams, stitch_tracks
 
 POOL_BGR = (200, 170, 40)  # cyan-blue water
 DECK_BGR = (225, 225, 225)
@@ -50,13 +50,19 @@ def test_water_filter_drops_people_on_deck():
     assert found == [in_water]
 
 
-def test_head_and_body_boxes_merge():
+def test_head_inside_body_keeps_one_box():
     body = Box(100, 100, 160, 150, 0.6)
     head = Box(120, 95, 140, 115, 0.3)
     other = Box(300, 100, 340, 140, 0.5)
-    merged = merge_fragments([head, body, other])
-    assert len(merged) == 2
-    assert Box(100, 95, 160, 150, 0.6) in merged
+    assert dedupe_boxes([head, body, other]) == [body, other]
+
+
+def test_box_around_two_swimmers_is_split():
+    left, right = Box(100, 100, 150, 150, 0.4), Box(160, 100, 210, 150, 0.35)
+    pair = Box(98, 98, 212, 152, 0.6)  # the detector's best guess covers both
+    assert dedupe_boxes([pair, left, right]) == [left, right]
+    # a weaker pair box around two swimmers already found is dropped
+    assert dedupe_boxes([Box(98, 98, 212, 152, 0.3), left, right]) == [left, right]
 
 
 def test_cap_vote_reads_red_and_white():
@@ -111,6 +117,36 @@ def test_tracker_ends_lost_tracks():
     tr.update(1, [])
     tr.update(2, [])
     assert tr.active == [] and len(tr.finished) == 1
+
+
+def test_stitch_joins_a_broken_track_after_a_pan():
+    tr = Tracker(TrackParams(max_misses=1))
+    for i in range(3):
+        tr.update(i * 6, [Box(100, 100, 130, 130, 0.9)])
+    for i in range(3, 6):
+        tr.update(i * 6, [])  # hidden in splash; the track ends
+    for i in range(6, 9):
+        tr.update(i * 6, [Box(40, 100, 70, 130, 0.9)])  # back, but the camera panned 60 px
+    tracks = tr.all_tracks()
+    assert len(tracks) == 2
+    pan = np.array([[1.0, 0, 60], [0, 1, 0], [0, 0, 1]])  # later frames -> first frame
+    to_ref = {i * 6: (np.eye(3) if i < 5 else pan) for i in range(9)}
+    joined = stitch_tracks(tracks, to_ref, stitch=StitchParams(max_gap=10))
+    assert len(joined) == 1 and len(joined[0].observations) == 6
+    # without undoing the pan the swimmer is too far away to join
+    far = stitch_tracks(tracks, {k: np.eye(3) for k in to_ref}, stitch=StitchParams(10, 1.0, 0.0))
+    assert len(far) == 2
+
+
+def test_stitch_never_joins_different_cap_colours():
+    tr = Tracker(TrackParams(max_misses=0, settled_votes=2))
+    for i in range(3):
+        tr.update(i, [Box(100, 100, 130, 130, 0.9)], labels=["red"])
+    tr.update(3, [])
+    for i in range(4, 7):
+        tr.update(i, [Box(100, 100, 130, 130, 0.9)], labels=["white"])
+    joined = stitch_tracks(tr.all_tracks(), {i: np.eye(3) for i in range(7)}, tr.params)
+    assert len(joined) == 2
 
 
 def test_cap_colour_keeps_ids_when_swimmers_cross():

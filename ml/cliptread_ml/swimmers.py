@@ -6,8 +6,9 @@ specific clean-ups run on its output:
 1. Keep only people in the water. Benches, referees and the crowd are people
    too; a swimmer is surrounded by pool, so we keep a box only when most of the
    ring around it is water-coloured.
-2. Merge fragments. In the water the model often returns a head box and a
-   body box for the same swimmer; boxes that mostly overlap become one.
+2. One box per swimmer. In the water the model often returns a head box, a
+   body box, and a box around two swimmers side by side; `dedupe_boxes`
+   keeps one box for each swimmer.
 
 The detector is optional (`uv sync --extra players`) and imported lazily, so
 the rest of the pipeline and its tests run without PyTorch. Anything with
@@ -80,29 +81,63 @@ def overlap_of_smaller(a: Box, b: Box) -> float:
     return ix * iy / smaller if smaller > 0 else 0.0
 
 
-def merge_fragments(boxes: list[Box], min_overlap: float = 0.6) -> list[Box]:
-    """Merge boxes that mostly overlap into their union, keeping the best score."""
-    out = sorted(boxes, key=lambda b: -b.score)
-    changed = True
-    while changed:
-        changed = False
-        for i in range(len(out)):
-            for j in range(i + 1, len(out)):
-                a, b = out[i], out[j]
-                if overlap_of_smaller(a, b) >= min_overlap:
-                    out[i] = Box(
-                        min(a.x1, b.x1),
-                        min(a.y1, b.y1),
-                        max(a.x2, b.x2),
-                        max(a.y2, b.y2),
-                        max(a.score, b.score),
-                    )
-                    del out[j]
-                    changed = True
-                    break
-            if changed:
-                break
-    return out
+def iou(a: Box, b: Box) -> float:
+    ix = max(0.0, min(a.x2, b.x2) - max(a.x1, b.x1))
+    iy = max(0.0, min(a.y2, b.y2) - max(a.y1, b.y1))
+    inter = ix * iy
+    union = a.area + b.area - inter
+    return inter / union if union > 0 else 0.0
+
+
+def dedupe_boxes(
+    boxes: list[Box],
+    min_overlap: float = 0.6,
+    child_inside: float = 0.8,
+    child_max_share: float = 0.7,
+    child_max_iou: float = 0.2,
+    child_min_height: float = 0.6,
+) -> list[Box]:
+    """One box per swimmer from the detector's overlapping guesses.
+
+    In the water the detector often returns, for the same people, a head box,
+    a body box and one box around two swimmers side by side. Two rules:
+
+    1. Best score first, a box mostly inside (`min_overlap` of the smaller) a
+       box already kept is dropped: a head inside its body, or a pair box
+       around two swimmers that were already found.
+    2. A kept box that holds two or more separate smaller boxes (each at least
+       `child_inside` inside it, at most `child_max_share` of its area, at
+       least `child_min_height` of its height, and not overlapping each
+       other) is a pair box, and is replaced by them. The height rule keeps a
+       head and an arm from splitting one swimmer.
+
+    Boxes are never unioned, because a union of overlapping guesses grows
+    into one box around a whole group of swimmers.
+    """
+    ranked = sorted(boxes, key=lambda b: -b.score)
+    kept: list[Box] = []
+    for b in ranked:
+        if not any(overlap_of_smaller(b, k) >= min_overlap for k in kept):
+            kept.append(b)
+
+    out: list[Box] = []
+    for k in kept:
+        children: list[Box] = []
+        for c in ranked:
+            too_big = c.area > child_max_share * k.area
+            if c is k or too_big or (c.y2 - c.y1) < child_min_height * (k.y2 - k.y1):
+                continue
+            if overlap_of_smaller(c, k) < child_inside:
+                continue
+            if all(iou(c, o) <= child_max_iou and overlap_of_smaller(c, o) < 0.5 for o in children):
+                children.append(c)
+        out.extend(children if len(children) >= 2 else [k])
+    # splitting can bring back a box that another kept box already covers
+    final: list[Box] = []
+    for b in sorted(out, key=lambda b: -b.score):
+        if not any(overlap_of_smaller(b, f) >= min_overlap for f in final):
+            final.append(b)
+    return final
 
 
 def find_swimmers(
@@ -111,10 +146,10 @@ def find_swimmers(
     min_water: float = 0.5,
     min_overlap: float = 0.6,
 ) -> list[Box]:
-    """People in the water, with head and body fragments merged."""
+    """People in the water, one box per swimmer."""
     mask = water_mask(frame)
     people = [b for b in detector.detect(frame) if water_around(mask, b) >= min_water]
-    return merge_fragments(people, min_overlap)
+    return dedupe_boxes(people, min_overlap)
 
 
 class RFDETRPersonDetector:
