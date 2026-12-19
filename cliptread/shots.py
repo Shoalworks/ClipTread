@@ -1,0 +1,228 @@
+"""Rule-based shot candidates from a ball track.
+
+A shot, as the rules see it:
+
+1. the ball suddenly moves fast (a speed spike),
+2. in the direction of one of the goals,
+3. released from within shooting range of that goal, and
+4. it reaches the goal area soon after, or disappears close to it
+   (caught by the goalie, into the net, or lost in splash).
+
+Spikes that pass 1 to 3 but never get near the goal are kept as low
+confidence candidates, since blocked shots look like that.
+
+Distances and speeds are measured in frame widths (fw) so thresholds do not
+depend on resolution. With a side-on camera that covers the full 25 to 30 m
+pool, 1 fw is roughly the pool length, so a 15 to 25 m/s shot is about 0.5 to
+1 fw/s and a hard pass is about 0.3 to 0.4 fw/s. Every default below is a
+guess to be tuned on David's film.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Iterable, Sequence
+
+import numpy as np
+
+from .ball import BallObs
+from .events import Event
+from .goals import GoalZone
+
+
+@dataclass
+class ShotParams:
+    shot_speed: float = 0.45  # fw/s needed at the peak
+    release_speed_ratio: float = 0.5  # release = where speed first rose above this x shot_speed
+    min_alignment: float = 0.8  # cos(angle) between ball velocity and direction to goal
+    max_shot_distance: float = 0.45  # fw from goal at release
+    arrival_horizon: float = 1.5  # s after release to look for the ball at the goal
+    near_goal: float = 0.03  # fw from the goal box counts as "at the goal"
+    lost_near_goal: float = 0.12  # fw: track vanishing this close to goal counts as arrival
+    max_gap: float = 0.2  # s of missing detections to interpolate across
+    max_speed: float = 3.0  # fw/s; faster implied motion is a detector glitch
+    cooldown: float = 2.0  # s; candidates closer than this are merged
+    pre_roll: float = 1.0  # s of context before release in the event window
+    post_roll: float = 1.0  # s after arrival
+
+
+@dataclass
+class _Track:
+    t: np.ndarray
+    x: np.ndarray  # pixels, NaN where missing after cleaning
+    y: np.ndarray
+    observed: np.ndarray  # bool: a real detection (not interpolated)
+    vx: np.ndarray  # fw/s
+    vy: np.ndarray
+    speed: np.ndarray
+
+
+def _build_track(
+    obs: Sequence[tuple[float, BallObs | None]], width: int, p: ShotParams
+) -> _Track:
+    t = np.array([o[0] for o in obs], dtype=float)
+    x = np.array([o[1].x if o[1] else np.nan for o in obs], dtype=float)
+    y = np.array([o[1].y if o[1] else np.nan for o in obs], dtype=float)
+
+    # Drop detections that imply impossible motion from the previous good one.
+    last = None
+    for i in range(len(t)):
+        if np.isnan(x[i]):
+            continue
+        if last is not None:
+            dt = t[i] - t[last]
+            d = np.hypot(x[i] - x[last], y[i] - y[last]) / width
+            if dt > 0 and d / dt > p.max_speed:
+                x[i] = y[i] = np.nan
+                continue
+        last = i
+    observed = ~np.isnan(x)
+
+    # Interpolate short gaps only; long gaps stay missing.
+    good = np.flatnonzero(observed)
+    for a, b in zip(good[:-1], good[1:]):
+        if b - a > 1 and t[b] - t[a] <= p.max_gap:
+            f = (t[a + 1 : b] - t[a]) / (t[b] - t[a])
+            x[a + 1 : b] = x[a] + f * (x[b] - x[a])
+            y[a + 1 : b] = y[a] + f * (y[b] - y[a])
+
+    # Light smoothing (3-point centred mean, only where all three are present).
+    xs, ys = x.copy(), y.copy()
+    for i in range(1, len(t) - 1):
+        win = slice(i - 1, i + 2)
+        if not np.isnan(x[win]).any():
+            xs[i], ys[i] = x[win].mean(), y[win].mean()
+
+    vx = np.full_like(t, np.nan)
+    vy = np.full_like(t, np.nan)
+    for i in range(1, len(t) - 1):
+        if np.isnan(xs[i - 1]) or np.isnan(xs[i + 1]):
+            continue
+        dt = t[i + 1] - t[i - 1]
+        vx[i] = (xs[i + 1] - xs[i - 1]) / width / dt
+        vy[i] = (ys[i + 1] - ys[i - 1]) / width / dt
+    speed = np.hypot(vx, vy)
+    return _Track(t, xs, ys, observed, vx, vy, speed)
+
+
+def _runs(mask: np.ndarray) -> Iterable[tuple[int, int]]:
+    """Yield [start, end) index ranges where mask is True."""
+    i, n = 0, len(mask)
+    while i < n:
+        if mask[i]:
+            j = i
+            while j < n and mask[j]:
+                j += 1
+            yield i, j
+            i = j
+        else:
+            i += 1
+
+
+def detect_shots(
+    obs: Sequence[tuple[float, BallObs | None]],
+    goals: Sequence[GoalZone],
+    frame_width: int,
+    params: ShotParams | None = None,
+) -> list[Event]:
+    """Turn per-frame ball observations into proposed shot events."""
+    p = params or ShotParams()
+    if len(obs) < 3:
+        return []
+    tr = _build_track(obs, frame_width, p)
+    fast = np.nan_to_num(tr.speed) >= p.shot_speed
+
+    candidates: list[Event] = []
+    for a, b in _runs(fast):
+        peak = a + int(np.nanargmax(tr.speed[a:b]))
+        ux, uy = tr.vx[peak] / tr.speed[peak], tr.vy[peak] / tr.speed[peak]
+
+        # Which goal is it heading for?
+        best_goal, best_align = None, -1.0
+        for g in goals:
+            gx, gy = g.center
+            dx, dy = gx - tr.x[peak], gy - tr.y[peak]
+            n = np.hypot(dx, dy)
+            if n == 0:
+                continue
+            align = (ux * dx + uy * dy) / n
+            if align > best_align:
+                best_goal, best_align = g, align
+        if best_goal is None or best_align < p.min_alignment:
+            continue
+
+        # Walk back to the release point.
+        rel = a
+        while rel > 0 and np.nan_to_num(tr.speed[rel - 1]) >= p.release_speed_ratio * p.shot_speed:
+            rel -= 1
+        rel_dist = best_goal.distance(tr.x[rel], tr.y[rel]) / frame_width
+        if np.isnan(rel_dist) or rel_dist > p.max_shot_distance:
+            continue
+
+        # Look ahead: does the ball reach (or vanish at) the goal?
+        t_rel = tr.t[rel]
+        horizon = np.flatnonzero((tr.t >= t_rel) & (tr.t <= t_rel + p.arrival_horizon))
+        min_dist, arrive_i, in_box = np.inf, None, False
+        last_seen_dist = None
+        for i in horizon:
+            if np.isnan(tr.x[i]):
+                continue
+            d = best_goal.distance(tr.x[i], tr.y[i]) / frame_width
+            if tr.observed[i]:
+                last_seen_dist = d
+            if d < min_dist:
+                min_dist = d
+                arrive_i = i
+            if best_goal.contains(tr.x[i], tr.y[i]):
+                in_box = True
+        reached = min_dist <= p.near_goal
+        track_ends = len(horizon) and np.isnan(tr.x[horizon[-1]])
+        lost_near = (
+            not reached
+            and bool(track_ends)
+            and last_seen_dist is not None
+            and last_seen_dist <= p.lost_near_goal
+        )
+
+        peak_speed = float(tr.speed[peak])
+        speed_term = min((peak_speed / p.shot_speed - 1.0) / 1.0, 1.0)  # 0 at threshold, 1 at 2x
+        align_term = (best_align - p.min_alignment) / (1.0 - p.min_alignment)
+        arrival_term = 1.0 if reached else 0.6 if lost_near else 0.0
+        conf = 0.2 + 0.2 * speed_term + 0.15 * align_term + 0.45 * arrival_term
+        conf = float(np.clip(conf, 0.0, 1.0))
+
+        t_arrive = tr.t[arrive_i] if (reached or lost_near) and arrive_i is not None else tr.t[horizon[-1]]
+        candidates.append(
+            Event(
+                type="shot",
+                start=round(max(0.0, t_rel - p.pre_roll), 3),
+                end=round(float(t_arrive) + p.post_roll, 3),
+                confidence=round(conf, 3),
+                evidence={
+                    "release_time": round(float(t_rel), 3),
+                    "goal": best_goal.name,
+                    "release_xy": [round(float(tr.x[rel]), 1), round(float(tr.y[rel]), 1)],
+                    "release_distance_fw": round(float(rel_dist), 3),
+                    "peak_speed_fw_s": round(peak_speed, 3),
+                    "alignment": round(float(best_align), 3),
+                    "reached_goal": bool(reached),
+                    "lost_near_goal": bool(lost_near),
+                    "entered_goal_box": bool(in_box),
+                    "closest_to_goal_fw": None if np.isinf(min_dist) else round(float(min_dist), 3),
+                },
+            )
+        )
+
+    return _merge(candidates, p.cooldown)
+
+
+def _merge(events: list[Event], cooldown: float) -> list[Event]:
+    """Keep the most confident candidate within each cooldown window."""
+    out: list[Event] = []
+    for e in sorted(events, key=lambda e: e.evidence["release_time"]):
+        if out and e.evidence["release_time"] - out[-1].evidence["release_time"] < cooldown:
+            if e.confidence > out[-1].confidence:
+                out[-1] = e
+            continue
+        out.append(e)
+    return out

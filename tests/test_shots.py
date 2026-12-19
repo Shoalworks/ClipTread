@@ -1,0 +1,100 @@
+import numpy as np
+import pytest
+
+from cliptread.ball import BallObs
+from cliptread.goals import GoalZone
+from cliptread.shots import ShotParams, detect_shots
+
+W = 1920
+FPS = 30
+GOALS = [GoalZone("left", 40, 470, 120, 560), GoalZone("right", 1800, 470, 1880, 560)]
+
+
+def path(*legs, fps=FPS):
+    """Build observations from legs of (x0, y0, x1, y1, seconds)."""
+    obs, t = [], 0.0
+    for x0, y0, x1, y1, secs in legs:
+        n = max(1, int(round(secs * fps)))
+        for k in range(n):
+            f = k / n
+            obs.append((t, BallObs(x0 + f * (x1 - x0), y0 + f * (y1 - y0), 10, 0.9)))
+            t += 1 / fps
+    return obs
+
+
+def test_shot_into_goal_is_high_confidence():
+    # Slow possession at 5 m from the right goal, then a 0.8 fw/s shot into it.
+    obs = path((1300, 600, 1400, 580, 3.0), (1400, 580, 1840, 515, 0.29), (1840, 515, 1840, 515, 2.0))
+    shots = detect_shots(obs, GOALS, W)
+    assert len(shots) == 1
+    s = shots[0]
+    assert s.evidence["goal"] == "right"
+    assert s.evidence["reached_goal"] and s.evidence["entered_goal_box"]
+    assert s.confidence >= 0.7
+    assert s.evidence["release_time"] == pytest.approx(3.0, abs=0.15)
+
+
+def test_fast_cross_pool_pass_is_not_a_shot():
+    obs = path((900, 300, 900, 300, 2.0), (900, 300, 1000, 900, 0.5), (1000, 900, 1000, 900, 2.0))
+    assert detect_shots(obs, GOALS, W) == []
+
+
+def test_slow_drift_toward_goal_is_not_a_shot():
+    obs = path((1300, 520, 1800, 520, 5.0))  # 0.05 fw/s
+    assert detect_shots(obs, GOALS, W) == []
+
+
+def test_goalie_outlet_toward_far_goal_is_out_of_range():
+    # Fast throw from near the left goal toward the right half: aligned with the
+    # right goal but released far outside shooting range.
+    obs = path((200, 515, 200, 515, 2.0), (200, 515, 1000, 515, 0.6), (1000, 515, 1000, 515, 2.0))
+    assert detect_shots(obs, GOALS, W) == []
+
+
+def test_blocked_shot_is_low_confidence():
+    obs = path((1300, 600, 1300, 600, 2.0), (1300, 600, 1450, 570, 0.1), (1450, 570, 1440, 590, 2.0))
+    shots = detect_shots(obs, GOALS, W)
+    assert len(shots) == 1
+    assert not shots[0].evidence["reached_goal"]
+    assert shots[0].confidence < 0.5
+
+
+def test_ball_lost_in_splash_near_goal_counts():
+    obs = path((1300, 600, 1300, 600, 2.0), (1300, 600, 1720, 530, 0.25))
+    obs += [(obs[-1][0] + (k + 1) / FPS, None) for k in range(60)]
+    shots = detect_shots(obs, GOALS, W)
+    assert len(shots) == 1
+    assert shots[0].evidence["lost_near_goal"]
+    assert 0.5 <= shots[0].confidence < 0.9
+
+
+def test_detector_glitch_is_ignored():
+    obs = path((1300, 600, 1300, 600, 4.0))
+    # One-frame false detection on a yellow cap next to the goal.
+    t, _ = obs[60]
+    obs[60] = (t, BallObs(1790, 520, 10, 0.8))
+    assert detect_shots(obs, GOALS, W) == []
+
+
+def test_two_shots_in_one_game():
+    obs = path(
+        (1300, 600, 1300, 600, 3.0), (1300, 600, 1840, 515, 0.35), (1840, 515, 1840, 515, 1.0),
+        (900, 515, 900, 515, 5.0),  # restart (ball jumps: filtered as glitch, then settles)
+        (900, 515, 600, 515, 5.0), (600, 515, 80, 515, 0.35), (80, 515, 80, 515, 2.0),
+    )
+    shots = detect_shots(obs, GOALS, W)
+    assert [s.evidence["goal"] for s in shots] == ["right", "left"]
+
+
+def test_rebound_within_cooldown_is_merged():
+    obs = path(
+        (1300, 600, 1300, 600, 2.0), (1300, 600, 1840, 515, 0.35),
+        (1840, 515, 1700, 560, 0.3),  # bounces off the post toward the field
+        (1700, 560, 1840, 515, 0.2), (1840, 515, 1840, 515, 2.0),
+    )
+    assert len(detect_shots(obs, GOALS, W)) == 1
+
+
+def test_thresholds_are_configurable():
+    obs = path((1300, 600, 1300, 600, 2.0), (1300, 600, 1840, 515, 0.35), (1840, 515, 1840, 515, 2.0))
+    assert detect_shots(obs, GOALS, W, ShotParams(shot_speed=5.0)) == []
