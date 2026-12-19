@@ -1,0 +1,68 @@
+[
+  {
+    "id": "p0",
+    "game_id": "fixture-game",
+    "type": "shot",
+    "time_s": 101.5,
+    "team": "home",
+    "cap_number": null,
+    "source": "model",
+    "confidence": 0.9,
+    "notes": "fixture"
+  },
+  {
+    "id": "p1",
+    "game_id": "fixture-game",
+    "type": "shot",
+    "time_s": 199.0,
+    "team": "home",
+    "cap_number": null,
+    "source": "model",
+    "confidence": 0.8,
+    "notes": "fixture"
+  },
+  {
+    "id": "p2",
+    "game_id": "fixture-game",
+    "type": "shot",
+    "time_s": 300.5,
+    "team": "home",
+    "cap_number": null,
+    "source": "model",
+    "confidence": 0.7,
+    "notes": "fixture"
+  },
+  {
+    "id": "p3",
+    "game_id": "fixture-game",
+    "type": "shot",
+    "time_s": 350.0,
+    "team": "away",
+    "cap_number": null,
+    "source": "model",
+    "confidence": 0.3,
+    "notes": "fixture"
+  },
+  {
+    "id": "p4",
+    "game_id": "fixture-game",
+    "type": "exclusion",
+    "time_s": 404.0,
+    "team": "away",
+    "cap_number": null,
+    "source": "model",
+    "confidence": 0.6,
+    "notes": "fixture"
+  },
+  {
+    "id": "p5",
+    "game_id": "fixture-game",
+    "type": "turnover",
+    "time_s": 601.0,
+    "team": "away",
+    "cap_number": null,
+    "source": "model",
+    "confidence": 0.5,
+    "notes": "fixture"
+  }
+]

@@ -103,6 +103,38 @@ the ball finder is the bottleneck: next is a trained ball detector. Speeds
 are still in reference-frame widths, not metres, and perspective across the
 pool is ignored.
 
+## Checking accuracy per event type
+
+`check` compares the detector's events with manual tags and prints precision,
+recall and F1 per event type (shot, goal, exclusion, counterattack, plus any
+other type either file contains, such as `turnover`), then every miss and false
+alarm with its timestamp. It reads JSON only, so it runs on a laptop without a
+GPU or the video.
+
+A prediction matches a tag of the same type and team within `--tolerance`
+seconds (default 3). Each tag matches at most one prediction, closest pairs
+first. Because the detector only proposes `shot` today, an extra `shot+goal`
+row counts both as one shot attempt. A type marked "detector emits none" has
+recall 0 by construction.
+
+Ground truth is what the tagging tool saved. With the backend running, save a
+game's tags to a file (on Windows use `curl.exe`, not PowerShell's `curl`):
+
+```bash
+curl.exe -o data/game-a.tags.json http://localhost:8000/games/game-a/events
+uv run python -m cliptread_ml check data/game-a.events.json data/game-a.tags.json
+```
+
+A labels file from `examples/labels/` works as the truth too; its
+`clip_start_s` / `clip_end_s` limit scoring to the tagged stretch, and its
+`ambiguous_s` times count neither way.
+
+Options: `--tolerance 2`, `--ignore-team`, `--min-confidence 0.5`,
+`--offset S` (added to predicted times when the detector ran on a clip that
+starts S seconds into the game; defaults to the truth file's `clip_start_s`,
+else 0), `--start` / `--end` (video seconds), `--json report.json` (full
+report to paste into a PR), `-q` (table only).
+
 ## Training a ball detector
 
 The colour-based ball finder misses the ball in splash and hands, so the next

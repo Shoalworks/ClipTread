@@ -8,6 +8,7 @@ import json
 import sys
 from pathlib import Path
 
+from .accuracy import check_accuracy, format_report, load_event_set, report_to_dict
 from .ball import BallDetector, WaterBallDetector, YellowBallDetector, open_video, scan_video
 from .camera import scan_registered
 from .evaluate import load_labels, score_shots
@@ -99,6 +100,24 @@ def _score(args: argparse.Namespace) -> int:
     return 0
 
 
+def _check(args: argparse.Namespace) -> int:
+    report = check_accuracy(
+        load_event_set(args.predicted),
+        load_event_set(args.truth),
+        tolerance=args.tolerance,
+        match_team=not args.ignore_team,
+        min_confidence=args.min_confidence,
+        offset=args.offset,
+        start_s=args.start,
+        end_s=args.end,
+    )
+    print(format_report(report, verbose=not args.quiet))
+    if args.json:
+        Path(args.json).write_text(json.dumps(report_to_dict(report), indent=2) + "\n")
+        print(f"\nreport -> {args.json}", file=sys.stderr)
+    return 0
+
+
 def _mmss(t: float) -> str:
     m, s = divmod(t, 60)
     return f"{int(m):02d}:{s:05.2f}"
@@ -154,6 +173,31 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--offset", type=float, help="clip start in the game (default: from labels)")
     sc.add_argument("-v", "--verbose", action="store_true", help="list misses and false calls")
     sc.set_defaults(func=_score)
+
+    ck = sub.add_parser(
+        "check",
+        help="precision, recall and F1 per event type: predicted events against manual tags",
+    )
+    ck.add_argument("predicted", help="events JSON from the detector (e.g. detect-shots)")
+    ck.add_argument(
+        "truth",
+        help="manual tags: the tagging tool's GET /games/{id}/events, or a labels file",
+    )
+    ck.add_argument(
+        "--tolerance", type=float, default=3.0, help="seconds either side (default %(default)s)"
+    )
+    ck.add_argument("--ignore-team", action="store_true", help="match on time and type only")
+    ck.add_argument("--min-confidence", type=float, default=0.0, help="drop predictions below this")
+    ck.add_argument(
+        "--offset",
+        type=float,
+        help="seconds added to predicted times (default: truth's clip_start_s, else 0)",
+    )
+    ck.add_argument("--start", type=float, help="only score from this video time (seconds)")
+    ck.add_argument("--end", type=float, help="only score up to this video time (seconds)")
+    ck.add_argument("--json", help="also write the full report to this JSON file")
+    ck.add_argument("-q", "--quiet", action="store_true", help="table only, no event lists")
+    ck.set_defaults(func=_check)
 
     return ap
 
