@@ -8,6 +8,11 @@ dependencies = [
     "opencv-python-headless>=4.9",
 ]
 
+[project.optional-dependencies]
+# Trained ball detector (yolo_ball.py, scripts/train_ball.py). Install a CUDA build of
+# torch separately first (see README), or pip pulls the CPU one.
+yolo = ["ultralytics>=8.3"]
+
 [dependency-groups]
 dev = [
     "pytest>=8",
