@@ -287,7 +287,8 @@ export function Tagger({ gameId }: { gameId: string }) {
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <Link href="/">← All games</Link>
+        <Link href="/">← All games</Link> ·{" "}
+        <Link href={`/games/${encodeURIComponent(gameId)}/stats`}>Stats</Link>
         <h1>
           Game <code>{gameId}</code>
         </h1>

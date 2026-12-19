@@ -70,6 +70,61 @@ by default (set `CLIPTREAD_DB_PATH` to change it). `data/` is git-ignored, so
 your tags stay on your machine. The video file stays wherever it is on your
 disk. API details are in [`docs/api.md`](docs/api.md).
 
+## Game stats
+
+Once a game is tagged, ClipTread turns the tags into a box score: team totals
+plus one line per cap number with shot attempts, goals, shooting %, exclusions
+committed, counterattacks and turnovers. Each team also gets exclusions drawn and a `?` row
+for events tagged with an unknown cap. It reads only the tags, so it needs no
+GPU and no video.
+
+**On the web:** open a game and click **Stats** on the tagging page, or go to
+`http://localhost:3000/games/<game-id>/stats`.
+
+**From the command line** (run from `backend/`):
+
+```bash
+uv run python -m app.stats_cli                        # every game in the database
+uv run python -m app.stats_cli 2027-01-10-vs-boulder  # one game
+uv run python -m app.stats_cli --json                 # JSON instead of a table
+uv run python -m app.stats_cli --source human         # only human (or model) tags
+uv run python -m app.stats_cli --events events.json   # a file saved from GET /games/{id}/events
+```
+
+It reads `CLIPTREAD_DB_PATH` (or `--db PATH`). Sample output:
+
+```text
+Game 2027-01-10-vs-boulder: 11 events
+
+HOME: 2 goals on 5 shots (40.0%), exclusions committed 1, drawn 1, counterattacks 1, turnovers 0
+   Cap  Shots  Goals    Sh%  Excl  Counter   TO
+     3      2      1   50.0     0        1    0
+     7      2      1   50.0     1        0    0
+     ?      1      0    0.0     0        0    0
+  ? = cap unknown (1 events)
+
+AWAY: 1 goals on 2 shots (50.0%), exclusions committed 1, drawn 1, counterattacks 1, turnovers 0
+   Cap  Shots  Goals    Sh%  Excl  Counter   TO
+     4      0      0      -     1        0    0
+     9      2      1   50.0     0        0    0
+     ?      0      0      -     0        1    0
+  ? = cap unknown (1 events)
+```
+
+**How events are counted:**
+
+- A goal is its own tag, and it also counts as a shot attempt. Shooting % is
+  goals divided by shot attempts (`-` when there are none).
+- An exclusion's team and cap are the player who was **excluded**. A team's
+  "drawn" number is simply the other team's exclusions committed; who drew the
+  foul isn't tagged, so there is no per-player "drawn" count yet.
+- A turnover's team and cap are the player who lost the ball.
+- An event with no cap number counts toward the team total and the `?` row,
+  never toward a player.
+
+The same numbers come from `GET /games/{game_id}/stats`; see
+[`docs/api.md`](docs/api.md).
+
 ## Highlight clip lists
 
 Once a game is tagged, build its highlight reels as text: a JSON list of clips

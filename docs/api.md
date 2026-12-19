@@ -57,6 +57,117 @@ GET /games/2027-01-10-vs-boulder/events
 ]
 ```
 
+## `GET /games/{game_id}/stats`
+
+Team totals and per-player stat lines built from a game's events. Counting rules
+are in the README ("Game stats") and the `backend/app/stats.py` docstring: a goal
+also counts as a shot attempt, an exclusion's `team`/`cap_number` is the excluded
+player, and events with `cap_number = null` go to the team's `unknown_cap` line.
+
+```http
+GET /games/2027-01-10-vs-boulder/stats
+GET /games/2027-01-10-vs-boulder/stats?source=human
+```
+
+| Query param | Values                  | Notes                                       |
+| ----------- | ----------------------- | ------------------------------------------- |
+| `source`    | `"human"` \| `"model"` | Optional. Count only events from that source |
+
+`200 OK`. `teams` is always `[home, away]`; `players` is sorted by cap number;
+`shooting_pct` is goals / shot attempts × 100 (one decimal), or `null` with no
+attempts. `source` echoes the filter (`null` when not given).
+
+```json
+{
+  "game_id": "2027-01-10-vs-boulder",
+  "event_count": 11,
+  "source": null,
+  "teams": [
+    {
+      "shot_attempts": 5,
+      "goals": 2,
+      "exclusions_committed": 1,
+      "counterattacks": 1,
+      "turnovers": 0,
+      "team": "home",
+      "exclusions_drawn": 1,
+      "unknown_cap": {
+        "shot_attempts": 1,
+        "goals": 0,
+        "exclusions_committed": 0,
+        "counterattacks": 0,
+        "turnovers": 0,
+        "shooting_pct": 0.0
+      },
+      "unknown_cap_events": 1,
+      "players": [
+        {
+          "shot_attempts": 2,
+          "goals": 1,
+          "exclusions_committed": 0,
+          "counterattacks": 1,
+          "turnovers": 0,
+          "cap_number": 3,
+          "shooting_pct": 50.0
+        },
+        {
+          "shot_attempts": 2,
+          "goals": 1,
+          "exclusions_committed": 1,
+          "counterattacks": 0,
+          "turnovers": 0,
+          "cap_number": 7,
+          "shooting_pct": 50.0
+        }
+      ],
+      "shooting_pct": 40.0
+    },
+    {
+      "shot_attempts": 2,
+      "goals": 1,
+      "exclusions_committed": 1,
+      "counterattacks": 1,
+      "turnovers": 0,
+      "team": "away",
+      "exclusions_drawn": 1,
+      "unknown_cap": {
+        "shot_attempts": 0,
+        "goals": 0,
+        "exclusions_committed": 0,
+        "counterattacks": 1,
+        "turnovers": 0,
+        "shooting_pct": null
+      },
+      "unknown_cap_events": 1,
+      "players": [
+        {
+          "shot_attempts": 0,
+          "goals": 0,
+          "exclusions_committed": 1,
+          "counterattacks": 0,
+          "turnovers": 0,
+          "cap_number": 4,
+          "shooting_pct": null
+        },
+        {
+          "shot_attempts": 2,
+          "goals": 1,
+          "exclusions_committed": 0,
+          "counterattacks": 0,
+          "turnovers": 0,
+          "cap_number": 9,
+          "shooting_pct": 50.0
+        }
+      ],
+      "shooting_pct": 50.0
+    }
+  ]
+}
+```
+
+An unknown game is not a `404`: it returns `200` with `event_count: 0` and all
+counts zero for both teams. An invalid `source` or game id returns `422`.
+
 ## `POST /games/{game_id}/events`
 
 Create an event. The body is an `EventCreate`:
@@ -99,5 +210,6 @@ curl -X POST localhost:8000/games/2027-01-10-vs-boulder/events \
   -H 'Content-Type: application/json' \
   -d '{"type": "shot", "time_s": 12.5, "team": "away", "cap_number": null}'
 curl localhost:8000/games/2027-01-10-vs-boulder/events
+curl localhost:8000/games/2027-01-10-vs-boulder/stats
 curl localhost:8000/games
 ```
