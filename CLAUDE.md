@@ -109,5 +109,10 @@ past ~200 lines, move topic detail into `.claude/rules/` (e.g. `ml.md`,
 
 ## Learned gotchas
 
+- Event types can be added freely, but never removed or renamed: saved rows are
+  rebuilt with `Event(**row)`, so an unknown old type makes listing that game fail.
+  Keep `backend/app/events.py`, `ml/cliptread_ml/events.py` and
+  `frontend/src/lib/events.ts` in sync with `docs/event-schema.md`.
+
 <!-- Add lasting lessons here in your PR: a command that trips people up, a
 library quirk, a decision and why. Keep each to one or two lines. -->
