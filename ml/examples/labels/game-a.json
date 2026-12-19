@@ -1,0 +1,187 @@
+{
+  "game_id": "game-a",
+  "description": "High school varsity game, side-on camera in the stands that pans between ends. 19:00-24:00 labelled by David; 24:00-29:00 labelled by Claude from frames, not yet checked by David. Home attacks the right goal.",
+  "clip_start_s": 1140,
+  "clip_end_s": 1740,
+  "events": [
+    {
+      "id": "game-a-ref-001",
+      "game_id": "game-a",
+      "type": "shot",
+      "time_s": 1200.0,
+      "team": "away",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David: blocked by a defender"
+    },
+    {
+      "id": "game-a-ref-002",
+      "game_id": "game-a",
+      "type": "shot",
+      "time_s": 1233.0,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David: blocked by the goalie"
+    },
+    {
+      "id": "game-a-ref-003",
+      "game_id": "game-a",
+      "type": "goal",
+      "time_s": 1327.0,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David"
+    },
+    {
+      "id": "game-a-ref-004",
+      "game_id": "game-a",
+      "type": "shot",
+      "time_s": 1361.0,
+      "team": "away",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David: missed"
+    },
+    {
+      "id": "game-a-ref-005",
+      "game_id": "game-a",
+      "type": "shot",
+      "time_s": 1389.0,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David: missed"
+    },
+    {
+      "id": "game-a-ref-006",
+      "game_id": "game-a",
+      "type": "shot",
+      "time_s": 1407.0,
+      "team": "away",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David: missed"
+    },
+    {
+      "id": "game-a-ref-007",
+      "game_id": "game-a",
+      "type": "shot",
+      "time_s": 1425.0,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David: blocked by the goalie"
+    },
+    {
+      "id": "game-a-ref-008",
+      "game_id": "game-a",
+      "type": "goal",
+      "time_s": 1449.9,
+      "team": "away",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "Claude"
+    },
+    {
+      "id": "game-a-ref-009",
+      "game_id": "game-a",
+      "type": "goal",
+      "time_s": 1481.6,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "Claude"
+    },
+    {
+      "id": "game-a-ref-010",
+      "game_id": "game-a",
+      "type": "shot",
+      "time_s": 1519.5,
+      "team": "away",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "Claude: saved"
+    },
+    {
+      "id": "game-a-ref-011",
+      "game_id": "game-a",
+      "type": "goal",
+      "time_s": 1538.2,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "Claude"
+    },
+    {
+      "id": "game-a-ref-012",
+      "game_id": "game-a",
+      "type": "shot",
+      "time_s": 1597.9,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "Claude: saved or off the post"
+    },
+    {
+      "id": "game-a-ref-013",
+      "game_id": "game-a",
+      "type": "goal",
+      "time_s": 1603.9,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "Claude"
+    },
+    {
+      "id": "game-a-ref-014",
+      "game_id": "game-a",
+      "type": "shot",
+      "time_s": 1660.9,
+      "team": "away",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "Claude: high"
+    },
+    {
+      "id": "game-a-ref-015",
+      "game_id": "game-a",
+      "type": "shot",
+      "time_s": 1720.7,
+      "team": "away",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "Claude: saved"
+    },
+    {
+      "id": "game-a-ref-016",
+      "game_id": "game-a",
+      "type": "shot",
+      "time_s": 1732.8,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "Claude: blocked"
+    }
+  ],
+  "ambiguous_s": [
+    1739.3
+  ]
+}
