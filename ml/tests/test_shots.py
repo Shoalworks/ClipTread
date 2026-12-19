@@ -1,13 +1,15 @@
-import numpy as np
 import pytest
 
-from cliptread.ball import BallObs
-from cliptread.goals import GoalZone
-from cliptread.shots import ShotParams, detect_shots
+from cliptread_ml.ball import BallObs
+from cliptread_ml.goals import GoalSetup, GoalZone
+from cliptread_ml.shots import ShotParams, detect_shots, shots_to_events
 
 W = 1920
 FPS = 30
-GOALS = [GoalZone("left", 40, 470, 120, 560), GoalZone("right", 1800, 470, 1880, 560)]
+GOALS = [
+    GoalZone("left", 40, 470, 120, 560, "home"),
+    GoalZone("right", 1800, 470, 1880, 560, "away"),
+]
 
 
 def path(*legs, fps=FPS):
@@ -24,14 +26,16 @@ def path(*legs, fps=FPS):
 
 def test_shot_into_goal_is_high_confidence():
     # Slow possession at 5 m from the right goal, then a 0.8 fw/s shot into it.
-    obs = path((1300, 600, 1400, 580, 3.0), (1400, 580, 1840, 515, 0.29), (1840, 515, 1840, 515, 2.0))
+    obs = path(
+        (1300, 600, 1400, 580, 3.0), (1400, 580, 1840, 515, 0.29), (1840, 515, 1840, 515, 2.0)
+    )
     shots = detect_shots(obs, GOALS, W)
     assert len(shots) == 1
     s = shots[0]
-    assert s.evidence["goal"] == "right"
+    assert s.goal.name == "right"
     assert s.evidence["reached_goal"] and s.evidence["entered_goal_box"]
     assert s.confidence >= 0.7
-    assert s.evidence["release_time"] == pytest.approx(3.0, abs=0.15)
+    assert s.release_time == pytest.approx(3.0, abs=0.15)
 
 
 def test_fast_cross_pool_pass_is_not_a_shot():
@@ -52,7 +56,9 @@ def test_goalie_outlet_toward_far_goal_is_out_of_range():
 
 
 def test_blocked_shot_is_low_confidence():
-    obs = path((1300, 600, 1300, 600, 2.0), (1300, 600, 1450, 570, 0.1), (1450, 570, 1440, 590, 2.0))
+    obs = path(
+        (1300, 600, 1300, 600, 2.0), (1300, 600, 1450, 570, 0.1), (1450, 570, 1440, 590, 2.0)
+    )
     shots = detect_shots(obs, GOALS, W)
     assert len(shots) == 1
     assert not shots[0].evidence["reached_goal"]
@@ -78,23 +84,48 @@ def test_detector_glitch_is_ignored():
 
 def test_two_shots_in_one_game():
     obs = path(
-        (1300, 600, 1300, 600, 3.0), (1300, 600, 1840, 515, 0.35), (1840, 515, 1840, 515, 1.0),
+        (1300, 600, 1300, 600, 3.0),
+        (1300, 600, 1840, 515, 0.35),
+        (1840, 515, 1840, 515, 1.0),
         (900, 515, 900, 515, 5.0),  # restart (ball jumps: filtered as glitch, then settles)
-        (900, 515, 600, 515, 5.0), (600, 515, 80, 515, 0.35), (80, 515, 80, 515, 2.0),
+        (900, 515, 600, 515, 5.0),
+        (600, 515, 80, 515, 0.35),
+        (80, 515, 80, 515, 2.0),
     )
     shots = detect_shots(obs, GOALS, W)
-    assert [s.evidence["goal"] for s in shots] == ["right", "left"]
+    assert [s.goal.name for s in shots] == ["right", "left"]
 
 
 def test_rebound_within_cooldown_is_merged():
     obs = path(
-        (1300, 600, 1300, 600, 2.0), (1300, 600, 1840, 515, 0.35),
+        (1300, 600, 1300, 600, 2.0),
+        (1300, 600, 1840, 515, 0.35),
         (1840, 515, 1700, 560, 0.3),  # bounces off the post toward the field
-        (1700, 560, 1840, 515, 0.2), (1840, 515, 1840, 515, 2.0),
+        (1700, 560, 1840, 515, 0.2),
+        (1840, 515, 1840, 515, 2.0),
     )
     assert len(detect_shots(obs, GOALS, W)) == 1
 
 
 def test_thresholds_are_configurable():
-    obs = path((1300, 600, 1300, 600, 2.0), (1300, 600, 1840, 515, 0.35), (1840, 515, 1840, 515, 2.0))
+    obs = path(
+        (1300, 600, 1300, 600, 2.0), (1300, 600, 1840, 515, 0.35), (1840, 515, 1840, 515, 2.0)
+    )
     assert detect_shots(obs, GOALS, W, ShotParams(shot_speed=5.0)) == []
+
+
+def test_events_match_schema_and_team_switches_at_half():
+    shot = path(
+        (1300, 600, 1300, 600, 2.0), (1300, 600, 1840, 515, 0.35), (1840, 515, 1840, 515, 1)
+    )
+    shots = detect_shots(shot, GOALS, W)
+    setup = GoalSetup(GOALS, switch_ends_at_s=100.0)
+    (e,) = shots_to_events(shots, "g1", setup)
+    assert (e.type, e.game_id, e.source, e.cap_number) == ("shot", "g1", "model", None)
+    assert e.team == "home"  # right goal is defended by away, so home is shooting
+    assert e.time_s == shots[0].release_time and 0 <= e.confidence <= 1
+    assert "reached goal" in e.notes
+
+    later = [(t + 200.0, o) for t, o in shot]
+    (e2,) = shots_to_events(detect_shots(later, GOALS, W), "g1", setup)
+    assert e2.team == "away"

@@ -15,19 +15,20 @@ Distances and speeds are measured in frame widths (fw) so thresholds do not
 depend on resolution. With a side-on camera that covers the full 25 to 30 m
 pool, 1 fw is roughly the pool length, so a 15 to 25 m/s shot is about 0.5 to
 1 fw/s and a hard pass is about 0.3 to 0.4 fw/s. Every default below is a
-guess to be tuned on David's film.
+guess to be tuned on real game film.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Iterable, Sequence
+from typing import Any
 
 import numpy as np
 
 from .ball import BallObs
 from .events import Event
-from .goals import GoalZone
+from .goals import GoalSetup, GoalZone
 
 
 @dataclass
@@ -47,6 +48,17 @@ class ShotParams:
 
 
 @dataclass
+class ShotCandidate:
+    """A proposed shot, before it is turned into a schema event."""
+
+    release_time: float  # s; this becomes the event's time_s
+    goal: GoalZone
+    confidence: float
+    window: tuple[float, float]  # s; clip range for the review page
+    evidence: dict[str, Any]
+
+
+@dataclass
 class _Track:
     t: np.ndarray
     x: np.ndarray  # pixels, NaN where missing after cleaning
@@ -57,9 +69,7 @@ class _Track:
     speed: np.ndarray
 
 
-def _build_track(
-    obs: Sequence[tuple[float, BallObs | None]], width: int, p: ShotParams
-) -> _Track:
+def _build_track(obs: Sequence[tuple[float, BallObs | None]], width: int, p: ShotParams) -> _Track:
     t = np.array([o[0] for o in obs], dtype=float)
     x = np.array([o[1].x if o[1] else np.nan for o in obs], dtype=float)
     y = np.array([o[1].y if o[1] else np.nan for o in obs], dtype=float)
@@ -80,7 +90,7 @@ def _build_track(
 
     # Interpolate short gaps only; long gaps stay missing.
     good = np.flatnonzero(observed)
-    for a, b in zip(good[:-1], good[1:]):
+    for a, b in zip(good[:-1], good[1:], strict=True):
         if b - a > 1 and t[b] - t[a] <= p.max_gap:
             f = (t[a + 1 : b] - t[a]) / (t[b] - t[a])
             x[a + 1 : b] = x[a] + f * (x[b] - x[a])
@@ -124,15 +134,15 @@ def detect_shots(
     goals: Sequence[GoalZone],
     frame_width: int,
     params: ShotParams | None = None,
-) -> list[Event]:
-    """Turn per-frame ball observations into proposed shot events."""
+) -> list[ShotCandidate]:
+    """Turn per-frame ball observations into proposed shots."""
     p = params or ShotParams()
     if len(obs) < 3:
         return []
     tr = _build_track(obs, frame_width, p)
     fast = np.nan_to_num(tr.speed) >= p.shot_speed
 
-    candidates: list[Event] = []
+    candidates: list[ShotCandidate] = []
     for a, b in _runs(fast):
         peak = a + int(np.nanargmax(tr.speed[a:b]))
         ux, uy = tr.vx[peak] / tr.speed[peak], tr.vy[peak] / tr.speed[peak]
@@ -191,16 +201,19 @@ def detect_shots(
         conf = 0.2 + 0.2 * speed_term + 0.15 * align_term + 0.45 * arrival_term
         conf = float(np.clip(conf, 0.0, 1.0))
 
-        t_arrive = tr.t[arrive_i] if (reached or lost_near) and arrive_i is not None else tr.t[horizon[-1]]
+        t_arrive = (
+            tr.t[arrive_i] if (reached or lost_near) and arrive_i is not None else tr.t[horizon[-1]]
+        )
         candidates.append(
-            Event(
-                type="shot",
-                start=round(max(0.0, t_rel - p.pre_roll), 3),
-                end=round(float(t_arrive) + p.post_roll, 3),
+            ShotCandidate(
+                release_time=round(float(t_rel), 3),
+                goal=best_goal,
                 confidence=round(conf, 3),
+                window=(
+                    round(max(0.0, t_rel - p.pre_roll), 3),
+                    round(float(t_arrive) + p.post_roll, 3),
+                ),
                 evidence={
-                    "release_time": round(float(t_rel), 3),
-                    "goal": best_goal.name,
                     "release_xy": [round(float(tr.x[rel]), 1), round(float(tr.y[rel]), 1)],
                     "release_distance_fw": round(float(rel_dist), 3),
                     "peak_speed_fw_s": round(peak_speed, 3),
@@ -216,13 +229,49 @@ def detect_shots(
     return _merge(candidates, p.cooldown)
 
 
-def _merge(events: list[Event], cooldown: float) -> list[Event]:
+def _merge(cands: list[ShotCandidate], cooldown: float) -> list[ShotCandidate]:
     """Keep the most confident candidate within each cooldown window."""
-    out: list[Event] = []
-    for e in sorted(events, key=lambda e: e.evidence["release_time"]):
-        if out and e.evidence["release_time"] - out[-1].evidence["release_time"] < cooldown:
+    out: list[ShotCandidate] = []
+    for e in sorted(cands, key=lambda e: e.release_time):
+        if out and e.release_time - out[-1].release_time < cooldown:
             if e.confidence > out[-1].confidence:
                 out[-1] = e
             continue
         out.append(e)
     return out
+
+
+def shots_to_events(shots: Sequence[ShotCandidate], game_id: str, setup: GoalSetup) -> list[Event]:
+    """Schema events (docs/event-schema.md) for the proposed shots.
+
+    The team comes from which goal was attacked; the cap number is left for
+    the reviewer. The evidence is summarised in `notes`, since the schema has
+    no field for it yet.
+    """
+    events = []
+    for i, s in enumerate(shots, start=1):
+        ev = s.evidence
+        if ev["reached_goal"]:
+            outcome = "reached goal"
+        elif ev["lost_near_goal"]:
+            outcome = "lost near goal"
+        else:
+            outcome = "did not reach goal (blocked?)"
+        notes = (
+            f"auto: {s.goal.name} goal, {outcome}, peak {ev['peak_speed_fw_s']:.2f} fw/s, "
+            f"from {ev['release_distance_fw']:.2f} fw, clip {s.window[0]:.1f}-{s.window[1]:.1f}s"
+        )
+        events.append(
+            Event(
+                id=f"{game_id}-shot-{i:04d}",
+                game_id=game_id,
+                type="shot",
+                time_s=s.release_time,
+                team=setup.shooting_team(s.goal, s.release_time),
+                cap_number=None,
+                source="model",
+                confidence=s.confidence,
+                notes=notes,
+            )
+        )
+    return events

@@ -6,8 +6,8 @@ import cv2
 import numpy as np
 import pytest
 
-from cliptread.ball import YellowBallDetector
-from cliptread.cli import main
+from cliptread_ml.ball import YellowBallDetector
+from cliptread_ml.cli import main
 
 W, H, FPS = 640, 360, 30
 
@@ -38,10 +38,16 @@ def clip(tmp_path):
     out.release()
 
     goals = tmp_path / "goals.json"
-    goals.write_text(json.dumps({"goals": [
-        {"name": "left", "box": [10, 160, 40, 200]},
-        {"name": "right", "box": [600, 160, 630, 200]},
-    ]}))
+    goals.write_text(
+        json.dumps(
+            {
+                "goals": [
+                    {"name": "left", "box": [10, 160, 40, 200], "defended_by": "home"},
+                    {"name": "right", "box": [600, 160, 630, 200], "defended_by": "away"},
+                ]
+            }
+        )
+    )
     return video, goals
 
 
@@ -58,10 +64,20 @@ def test_detect_shots_cli(clip, tmp_path):
     video, goals = clip
     out = tmp_path / "events.json"
     assert main(["detect-shots", str(video), "--goals", str(goals), "--out", str(out)]) == 0
-    data = json.loads(out.read_text())
-    assert data["schema_version"] == 1
-    shots = [e for e in data["events"] if e["type"] == "shot"]
-    assert len(shots) == 1
-    assert shots[0]["evidence"]["goal"] == "right"
-    assert shots[0]["evidence"]["release_time"] == pytest.approx(2.0, abs=0.2)
-    assert shots[0]["status"] == "proposed" and shots[0]["players"] == []
+    events = json.loads(out.read_text())
+    assert len(events) == 1
+    e = events[0]
+    assert set(e) == {
+        "id",
+        "game_id",
+        "type",
+        "time_s",
+        "team",
+        "cap_number",
+        "source",
+        "confidence",
+        "notes",
+    }
+    assert (e["type"], e["team"], e["source"], e["cap_number"]) == ("shot", "home", "model", None)
+    assert e["game_id"] == "game"
+    assert e["time_s"] == pytest.approx(2.0, abs=0.2)
