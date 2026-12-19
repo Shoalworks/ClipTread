@@ -10,6 +10,7 @@ from cliptread_ml.assign import (
     apply_assignments,
     assign_shooter,
     box_at,
+    colour_near,
     distance_to_upper,
     main,
     read_ball_csv,
@@ -163,3 +164,20 @@ def test_cli_writes_events_with_shooter(tmp_path):
     assert out["cap_number"] is None
     (a,) = json.loads((tmp_path / "assign.json").read_text())
     assert a["track_id"] == 1 and a["ball_xy"] == [240.0, 196.0]
+
+
+def test_shooter_colour_comes_from_votes_near_the_release():
+    # A white-cap track whose ID earlier sat on a red cap: the whole-track colour is red,
+    # but the boxes around the shot voted white.
+    swapped = track(1, "red", "home", [100, 100, 140, 160], 0.0, 6.0)
+    swapped.box_votes = ["red" if row[0] < 3.0 else "white" for row in swapped.boxes]
+    other = track(2, "white", "away", [600, 100, 640, 160], 0.0, 6.0)
+    assert colour_near(swapped, 5.0, 1.5) == "white"
+    assert colour_near(swapped, 1.0, 1.5) == "red"
+    a = assign_shooter(Release("s1", 5.0, [BallPoint(5.0, 120, 110)]), players(swapped, other))
+    assert (a.track_id, a.cap_colour, a.team) == (1, "white", "away")
+
+
+def test_colour_near_falls_back_to_the_track_colour():
+    t = track(1, "red", "home", [100, 100, 140, 160])
+    assert colour_near(t, 1.0, 1.5) == "red"  # no per-box votes in the file

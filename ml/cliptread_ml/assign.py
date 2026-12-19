@@ -39,6 +39,9 @@ class AssignParams:
     lookback: float = 0.2  # s before release where the ball may still be in the hand
     upper_fraction: float = 0.5  # top part of the box the ball is measured to
     max_rel_distance: float = 1.0  # gate, in box sizes (max of width and height)
+    # The shooter's cap colour comes from this many seconds around the release, not the
+    # whole track: an ID that swapped swimmers earlier would otherwise outvote the shooter.
+    colour_window: float = 1.5
 
 
 @dataclass(frozen=True)
@@ -85,6 +88,27 @@ def box_at(track: PlayerTrack, t: float, max_dt: float) -> list[float] | None:
     return best if abs(best[0] - t) <= max_dt else None
 
 
+def colour_near(track: PlayerTrack, t: float, window: float) -> str:
+    """Majority cap vote of the track's boxes within `window` s of `t`.
+
+    Falls back to the whole track's colour when the file has no per-box votes,
+    or no box near `t` voted.
+    """
+    counts: dict[str, int] = {}
+    for row, v in zip(track.boxes, track.box_votes, strict=False):
+        if v and abs(row[0] - t) <= window:
+            counts[v] = counts.get(v, 0) + 1
+    if not counts:
+        return track.cap_colour
+    return max(counts, key=lambda c: counts[c])
+
+
+def _team_of(players: PlayersFile, colour: str) -> str | None:
+    """The team other tracks of this colour belong to, if the file says."""
+    teams = {t.team for t in players.tracks if t.cap_colour == colour and t.team}
+    return teams.pop() if len(teams) == 1 else None
+
+
 def distance_to_upper(box: Sequence[float], x: float, y: float, upper_fraction: float) -> float:
     """Pixels from (x, y) to the top part of a [x1, y1, x2, y2] box; 0 inside it."""
     x1, y1, x2, y2 = box
@@ -125,6 +149,8 @@ def assign_shooter(
 
     tid, (rel, d, ball, box) = inside[0]
     track = next(t for t in players.tracks if t.id == tid)
+    colour = colour_near(track, release.time_s, p.colour_window)
+    team = _team_of(players, colour) if colour != track.cap_colour else track.team
     closeness = 1.0 - rel / p.max_rel_distance
     if len(inside) > 1:
         # A second swimmer almost as close makes the pick a coin toss.
@@ -136,8 +162,8 @@ def assign_shooter(
         event_id=release.event_id,
         time_s=release.time_s,
         track_id=tid,
-        cap_colour=track.cap_colour,
-        team=track.team,
+        cap_colour=colour,
+        team=team,
         distance_px=round(d, 1),
         distance_rel=round(rel, 3),
         confidence=round(conf, 3),

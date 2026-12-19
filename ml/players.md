@@ -81,36 +81,38 @@ uv run python -m cliptread_ml.track_players data/clip.mp4 --team red=home --team
 Crops, labels, the page and the model come from game film: keep them in `data/`,
 out of git and off the web.
 
-First check, on 106 crops labelled red or white by Claude from contact sheets
-(38 more marked unsure), not yet by a coach. Game A is 1080p, game B 540p.
-Train on one game, test on the other:
+Results on a coach's labels: 338 crops (169 red, 156 white, 13 unsure),
+game A 1080p and game B 540p. Train on one game, test on the other:
 
 | Test game | Method | Red P / R / F1 | White P / R / F1 | Right | No vote |
 | --- | --- | --- | --- | --- | --- |
-| A (52 crops) | colour rule | 0.96 / 0.66 / 0.78 | 0.50 / 0.18 / 0.26 | 50% | 42% |
-| A | classifier | 0.97 / 0.83 / 0.89 | 0.85 / 0.65 / 0.73 | 77% | 17% |
-| A | classifier, always votes | 0.91 / 0.86 / 0.88 | 0.74 / 0.82 / 0.78 | 85% | 0% |
-| B (54 crops) | colour rule | 1.00 / 0.32 / 0.49 | 0.63 / 0.74 / 0.68 | 50% | 31% |
-| B | classifier | 0.90 / 0.90 / 0.90 | 0.85 / 0.74 / 0.79 | 83% | 6% |
-| B | classifier, always votes | 0.88 / 0.90 / 0.89 | 0.86 / 0.83 / 0.84 | 87% | 0% |
+| A (195 crops) | colour rule | 0.89 / 0.64 / 0.74 | 0.75 / 0.44 / 0.56 | 55% | 34% |
+| A | classifier | 0.83 / 0.75 / 0.79 | 0.78 / 0.75 / 0.76 | 75% | 7% |
+| A | classifier, always votes | 0.80 / 0.79 / 0.79 | 0.74 / 0.76 / 0.75 | 77% | 0% |
+| B (130 crops) | colour rule | 1.00 / 0.29 / 0.45 | 0.64 / 0.57 / 0.60 | 44% | 39% |
+| B | classifier | 0.71 / 0.85 / 0.77 | 0.97 / 0.50 / 0.66 | 67% | 15% |
+| B | classifier, always votes | 0.64 / 0.89 / 0.74 | 0.84 / 0.54 / 0.66 | 71% | 0% |
 
-The rule was run on the same JPG crops; on the original frames it scores about
-the same (60% on A, 50% on B). These labels are a stand-in: replace them with
-a coach's labels on the full page (about 340 crops) and rerun `evaluate`.
+An earlier stand-in set labelled by Claude agreed with the coach on 104 of
+105 crops; it scored higher only because it left the hard crops out as unsure.
 
-Per track the gain does not show yet. With a model trained on game B only, the
-30 s game A clip gave 20 tracks, 15 of them red (about half should be white),
-and the 17 labelled crops of that clip sat in a track of the right colour 14
-times, the same as with the rule. In the pipeline every box votes, including
-boxes around two swimmers and splash, which the labelled set leaves out as
-unsure, and a model from one game leans to one colour on the other. More
-labels from both games, and votes only from confident single-swimmer boxes,
-are the next things to try.
+Per shooter (game A 19:00-24:00, model trained on game B only, so no crop of
+game A was seen in training): the colour of the shooter's whole track was
+right on 6 of 9 shots for both the rule and the classifier, because an ID
+that swapped swimmers earlier carries the other swimmer's votes. Voting only
+within 1.5 s of the release, the classifier got 6 of 7 checkable shots plus
+one tie, the rule 4 of 7. So `track_players` now keeps each box's vote
+(`box_votes`), and `assign.py` takes the shooter's colour from the votes
+around the release (`colour_window`).
 
 ## Known gaps and guesses
 
-- Goalkeepers wear red caps, so the goalie of the white-capped team reads as
-  red. Mark goalies by hand for now. A later rule could use time spent near a goal.
+- Goalkeeper caps are red with panels in the team colour: red and dark for the
+  home goalie, red and white for the visitors, ear guards in the team colour.
+  So a goalie's cap reads red (home) whichever team they are on. Mark goalies
+  by hand for now. Planned: a track that stays in front of one goal is that
+  goal's goalie, and its team is the goal's `defended_by` (needs the goal
+  boxes per frame from the camera registration in the shot detector).
 - A swimmer who leaves the picture during a pan comes back with a new ID. Fixing
   that needs appearance re-identification or cap numbers (phase 3).
 - All thresholds are guesses tuned on one 30 s clip from one game. Both games

@@ -46,6 +46,8 @@ class PlayerTrack:
     # [time_s, x1, y1, x2, y2, score] per sampled frame where the swimmer was seen
     boxes: list[list[float]]
     cap_number: int | None = None  # filled in by hand until number reading lands
+    # cap colour vote of each box in `boxes` (None = no vote), for colour at one moment
+    box_votes: list[str | None] = field(default_factory=list)
     # times where two pieces of track were joined after tracking; check these first
     joined_at_s: list[float] = field(default_factory=list)
 
@@ -152,6 +154,7 @@ def track_video(
                     [round(times[i], 3), *(round(c, 1) for c in b.as_array()), round(b.score, 3)]
                     for i, b in tr.observations
                 ],
+                box_votes=list(tr.labels),
                 joined_at_s=[round(times[i], 3) for i in tr.joins],
             )
         )

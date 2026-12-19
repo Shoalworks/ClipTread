@@ -54,6 +54,7 @@ class Track:
     misses: int = 0
     observations: list[tuple[int, Box]] = field(default_factory=list)
     votes: dict[str, int] = field(default_factory=dict)
+    labels: list[str | None] = field(default_factory=list)  # one per observation
     joins: list[int] = field(default_factory=list)  # frames where stitch_tracks joined pieces
 
     def settled_label(self, params: TrackParams) -> str | None:
@@ -184,6 +185,7 @@ class Tracker:
             t.velocity = np.concatenate([v, v])
         t.box, t.score, t.misses = new, b.score, 0
         t.observations.append((frame_idx, b))
+        t.labels.append(label)
 
     def all_tracks(self) -> list[Track]:
         return sorted(self.finished + self.active, key=lambda t: t.id)
@@ -264,13 +266,21 @@ def stitch_tracks(
     for t in sorted(tracks, key=lambda t: t.id):
         if t.id in prev:
             continue
-        merged = Track(t.id, t.box, t.score, observations=list(t.observations), votes=dict(t.votes))
+        merged = Track(
+            t.id,
+            t.box,
+            t.score,
+            observations=list(t.observations),
+            votes=dict(t.votes),
+            labels=list(t.labels),
+        )
         cur = t.id
         while cur in nxt:
             cur = nxt[cur]
             nxt_t = by_id[cur]
             merged.joins.append(nxt_t.observations[0][0])
             merged.observations += nxt_t.observations
+            merged.labels += nxt_t.labels
             for k, v in nxt_t.votes.items():
                 merged.votes[k] = merged.votes.get(k, 0) + v
             merged.box, merged.score = nxt_t.box, nxt_t.score
