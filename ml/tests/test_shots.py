@@ -74,6 +74,42 @@ def test_ball_lost_in_splash_near_goal_counts():
     assert 0.5 <= shots[0].confidence < 0.9
 
 
+def test_save_in_front_of_goal_counts():
+    # Shot stopped by the goalie about 1.5 m out: the ball stays in sight and stops there.
+    obs = path(
+        (1300, 600, 1300, 600, 2.0), (1300, 600, 1720, 530, 0.25), (1720, 530, 1715, 535, 2.0)
+    )
+    shots = detect_shots(obs, GOALS, W)
+    assert len(shots) == 1
+    ev = shots[0].evidence
+    assert not ev["reached_goal"] and ev["stopped_near_goal"]
+    assert 0.5 <= shots[0].confidence < 0.9
+
+
+def test_pass_to_player_at_two_metres_stays_low():
+    # Same throw, but caught by a teammate well in front of the goal.
+    obs = path(
+        (1300, 600, 1300, 600, 2.0), (1300, 600, 1610, 540, 0.3), (1610, 540, 1605, 545, 2.0)
+    )
+    shots = detect_shots(obs, GOALS, W)
+    assert len(shots) == 1
+    assert not shots[0].evidence["stopped_near_goal"]
+    assert shots[0].confidence < 0.5
+
+
+def test_ball_lost_mid_flight_near_goal_counts_even_if_seen_again():
+    # Splash at the goalie hides the ball for half a second, then it is seen again, stopped.
+    obs = path((1300, 600, 1300, 600, 2.0), (1300, 600, 1720, 530, 0.25))
+    t = obs[-1][0]
+    obs += [(t + (k + 1) / FPS, None) for k in range(15)]
+    t = obs[-1][0]
+    obs += [(t + (k + 1) / FPS, BallObs(1730, 540, 10, 0.9)) for k in range(45)]
+    shots = detect_shots(obs, GOALS, W)
+    assert len(shots) == 1
+    assert shots[0].evidence["lost_near_goal"]
+    assert shots[0].confidence >= 0.5
+
+
 def test_detector_glitch_is_ignored():
     obs = path((1300, 600, 1300, 600, 4.0))
     # One-frame false detection on a yellow cap next to the goal.

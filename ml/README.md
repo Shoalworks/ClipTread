@@ -93,15 +93,19 @@ labels in `examples/labels/`, scored with `score`, tolerance 1.5 s):
 
 | Game | Use | Confidence >= 0.5 | All candidates |
 |---|---|---|---|
-| game-a, 10 min | tuning | 13/16 shots, 0 false (P 1.00, R 0.81) | 16/16, 6 false |
-| game-b, 10 min | held out | 4/9 shots, 1 false (P 0.80, R 0.44) | 6/9, 15 false |
+| game-a, 10 min | tuning | 15/16 shots, 0 false (P 1.00, R 0.94) | 16/16, 6 false |
+| game-b, 10 min | held out | 6/9 shots, 3 false (P 0.67, R 0.67) | 6/9, 15 false |
 
-Low-confidence candidates are mostly passes and blocked shots. On game-b the
-goals registered fine around the missed shots, but the ball was found in only
-2 to 20 of the 46 frames around most of them (splash, hands, fast throws), so
-the ball finder is the bottleneck: next is a trained ball detector. Speeds
-are still in reference-frame widths, not metres, and perspective across the
-pool is ignored.
+Saved and blocked shots used to score low because the ball never reached the
+goal box. Two rules now count them: the ball vanishing mid-flight (splash,
+goalie's hands) within 0.12 fw of the goal, and the flight ending, still in
+sight, within `stop_near_goal` (0.07 fw, about 2 m) of it. Passes to a player
+at the 2 m line end farther out. Before this change: game-a 13/16, 0 false;
+game-b 4/9, 1 false. Shots blocked by a field player far from the goal still
+score low, and the game-b misses are frames where the ball finder never saw
+the ball, so the ball finder is still the bottleneck. Speeds are in
+reference-frame widths, not metres, and perspective across the pool is
+ignored.
 
 ## Training a ball detector
 

@@ -5,11 +5,12 @@ A shot, as the rules see it:
 1. the ball suddenly moves fast (a speed spike),
 2. in the direction of one of the goals,
 3. released from within shooting range of that goal, and
-4. it reaches the goal area soon after, or disappears close to it
-   (caught by the goalie, into the net, or lost in splash).
+4. it reaches the goal area soon after, disappears close to it (into the
+   net, or lost in splash at the goalie), or its flight ends just in front of
+   it (saved or blocked at the goal).
 
-Spikes that pass 1 to 3 but never get near the goal are kept as low
-confidence candidates, since blocked shots look like that.
+Spikes that pass 1 to 3 but end farther out are kept as low confidence
+candidates, since passes and shots blocked by field players look like that.
 
 Distances and speeds are measured in frame widths (fw) so thresholds do not
 depend on resolution. With a side-on camera that covers the full 25 to 30 m
@@ -40,6 +41,7 @@ class ShotParams:
     arrival_horizon: float = 1.5  # s after release to look for the ball at the goal
     near_goal: float = 0.03  # fw from the goal box counts as "at the goal"
     lost_near_goal: float = 0.12  # fw: track vanishing this close to goal counts as arrival
+    stop_near_goal: float = 0.07  # fw: flight ending (ball slows) this close = saved or blocked
     leave_dist: float = 0.05  # fw: farther than this soon after arriving = passed by, not arrived
     leave_window: float = 0.5  # s after arrival to check for leaving
     flight_slack: float = 0.1  # s: arrival must come before the ball slows down, plus this
@@ -196,12 +198,15 @@ def detect_shots(
             t_end = min(t_end, tr.t[slow[0]] + p.flight_slack)
         horizon = np.flatnonzero((tr.t >= t_rel) & (tr.t <= t_end))
         min_dist, arrive_i, in_box = np.inf, None, False
-        last_seen_dist = None
+        last_seen_dist, vanished = None, False
         for i in horizon:
             if np.isnan(tr.x[i]):
+                # The ball dropped out of sight during the flight (splash, a goalie's hands,
+                # into the net). Where it was last seen before that decides whether it counts.
+                vanished = vanished or i > rel
                 continue
             d = best_goal.distance(tr.x[i], tr.y[i]) / frame_width
-            if tr.observed[i]:
+            if tr.observed[i] and not vanished:
                 last_seen_dist = d
             if d < min_dist:
                 min_dist = d
@@ -219,23 +224,38 @@ def detect_shots(
                 best_goal.distance(tr.x[i], tr.y[i]) / frame_width > p.leave_dist for i in after
             ):
                 reached, passed_by = False, True
-        track_ends = len(horizon) and np.isnan(tr.x[horizon[-1]])
         lost_near = (
             not reached
-            and bool(track_ends)
+            and vanished
             and last_seen_dist is not None
             and last_seen_dist <= p.lost_near_goal
+        )
+        # A save or a block at the goal: the flight ends, still in sight, just in front of
+        # the goal. A pass to a player at the goal ends farther out (the 2 m line or wider).
+        stop_dist = None
+        if len(slow) and tr.t[slow[0]] <= t_rel + p.arrival_horizon:
+            j = slow[0]
+            stop_dist = best_goal.distance(tr.x[j], tr.y[j]) / frame_width
+        stopped_near = (
+            not reached
+            and not lost_near
+            and not passed_by
+            and not vanished
+            and stop_dist is not None
+            and stop_dist <= p.stop_near_goal
         )
 
         peak_speed = float(tr.speed[peak])
         speed_term = min((peak_speed / p.shot_speed - 1.0) / 1.0, 1.0)  # 0 at threshold, 1 at 2x
         align_term = (best_align - p.min_alignment) / (1.0 - p.min_alignment)
-        arrival_term = 1.0 if reached else 0.6 if lost_near else 0.0
+        arrival_term = 1.0 if reached else 0.6 if (lost_near or stopped_near) else 0.0
         conf = 0.2 + 0.2 * speed_term + 0.15 * align_term + 0.45 * arrival_term
         conf = float(np.clip(conf, 0.0, 1.0))
 
         t_arrive = (
-            tr.t[arrive_i] if (reached or lost_near) and arrive_i is not None else tr.t[horizon[-1]]
+            tr.t[arrive_i]
+            if (reached or lost_near or stopped_near) and arrive_i is not None
+            else tr.t[horizon[-1]]
         )
         candidates.append(
             ShotCandidate(
@@ -253,6 +273,8 @@ def detect_shots(
                     "alignment": round(float(best_align), 3),
                     "reached_goal": bool(reached),
                     "lost_near_goal": bool(lost_near),
+                    "stopped_near_goal": bool(stopped_near),
+                    "stop_distance_fw": None if stop_dist is None else round(float(stop_dist), 3),
                     "passed_by": bool(passed_by),
                     "entered_goal_box": bool(in_box),
                     "closest_to_goal_fw": None if np.isinf(min_dist) else round(float(min_dist), 3),
@@ -320,6 +342,8 @@ def shots_to_events(shots: Sequence[ShotCandidate], game_id: str, setup: GoalSet
             outcome = "reached goal"
         elif ev["lost_near_goal"]:
             outcome = "lost near goal"
+        elif ev.get("stopped_near_goal"):
+            outcome = "stopped at goal (saved or blocked?)"
         else:
             outcome = "did not reach goal (blocked?)"
         notes = (
