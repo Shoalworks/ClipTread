@@ -39,3 +39,5 @@ you review, and update `backend/app/events.py` in the same PR.
 - Should a goal also create a shot event, or should stats count goals as shots?
 - Do we need `period` (quarter) and game clock, or is `time_s` enough?
 - How do we record the excluded player versus the player who drew the exclusion?
+  For now, stats (`backend/app/stats.py`) read an exclusion's `team` and
+  `cap_number` as the excluded player, pending a decision.
