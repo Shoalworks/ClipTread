@@ -90,6 +90,18 @@ Run the checks for every folder you touched before pushing. CI runs the same.
 - ML evaluation: split train and test **by game**, never by frame. Report
   precision, recall and F1 per event type. Record experiment results in the PR.
 
+## Claude Code plugins
+
+- `.claude/settings.json` declares the agent-skills marketplace
+  (`addy-agent-skills`) and enables `agent-skills@addy-agent-skills`. Each person
+  installs it once per clone with `scripts/setup-claude.ps1` (Windows) or
+  `scripts/setup-claude.sh`; see README "Claude Code setup".
+- Use its skills and commands (`/spec`, `/plan`, `/build`, `/test`,
+  `/agent-skills:review`, `/ship`) where they fit, but this file's rules win
+  when they disagree (branch names, PR size, never pushing to `main`).
+- Shared plugin or MCP changes go through a PR. Personal ones (e.g. Graphify,
+  which needs a sign-in) go in user scope or `.claude/settings.local.json`.
+
 ## Personal settings
 
 Put personal preferences in `CLAUDE.local.md` (git-ignored). When this file grows
