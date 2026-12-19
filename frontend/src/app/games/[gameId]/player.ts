@@ -11,4 +11,5 @@ export interface PlayerHandle {
 
 export type VideoSource =
   | { kind: "file"; url: string; name: string }
-  | { kind: "youtube"; videoId: string };
+  | { kind: "youtube"; videoId: string }
+  | { kind: "drive"; fileId: string };

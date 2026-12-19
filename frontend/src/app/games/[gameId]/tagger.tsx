@@ -21,6 +21,7 @@ import {
   deleteEvent,
   listEvents,
 } from "@/lib/events";
+import { driveStreamUrl, parseDriveId } from "@/lib/drive";
 import { parseYouTubeId } from "@/lib/youtube";
 import { EventList } from "./event-list";
 import { FilePlayer } from "./file-player";
@@ -32,8 +33,22 @@ import { YouTubePlayer } from "./youtube-player";
 const KEY_TO_EVENT: Record<string, EventType> = { s: "shot", g: "goal", e: "exclusion", c: "counterattack", t: "turnover" };
 const SEEK_BEFORE_EVENT_S = 2;
 
-// The YouTube link for each game is remembered in this browser, so reopening the game reloads it.
-const youTubeKey = (gameId: string) => `cliptread:youtube:${gameId}`;
+// The video link for each game is remembered in this browser, so reopening the game reloads it.
+const linkKey = (gameId: string) => `cliptread:link:${gameId}`;
+
+const DRIVE_LOAD_ERROR =
+  "Could not play this Google Drive video. Check that it is shared as \"Anyone with the link\" " +
+  "and is an .mp4 or .webm. Very large files or files viewed many times today can be blocked " +
+  "by Google; setting NEXT_PUBLIC_GOOGLE_API_KEY (see frontend/.env.example) avoids that.";
+
+/** Turn a pasted YouTube or Google Drive link into a video source. Null if it is neither. */
+function parseVideoLink(text: string): VideoSource | null {
+  const videoId = parseYouTubeId(text);
+  if (videoId) return { kind: "youtube", videoId };
+  const fileId = parseDriveId(text);
+  if (fileId) return { kind: "drive", fileId };
+  return null;
+}
 
 function subscribeToStorage(onChange: () => void): () => void {
   window.addEventListener("storage", onChange);
@@ -65,15 +80,14 @@ function parseCap(text: string): { ok: true; cap: number | null } | { ok: false 
 export function Tagger({ gameId }: { gameId: string }) {
   const playerRef = useRef<PlayerHandle | null>(null);
   const [pickedSource, setSource] = useState<VideoSource | null>(null);
-  // Until the user picks a video, fall back to the YouTube video last used for this game.
-  const savedYouTubeId = useSyncExternalStore(
+  // Until the user picks a video, fall back to the video link last used for this game.
+  const savedLink = useSyncExternalStore(
     subscribeToStorage,
-    () => window.localStorage.getItem(youTubeKey(gameId)),
+    () => window.localStorage.getItem(linkKey(gameId)),
     () => null,
   );
-  const source: VideoSource | null =
-    pickedSource ?? (savedYouTubeId ? { kind: "youtube", videoId: savedYouTubeId } : null);
-  const [youTubeText, setYouTubeText] = useState("");
+  const source: VideoSource | null = pickedSource ?? (savedLink ? parseVideoLink(savedLink) : null);
+  const [linkText, setLinkText] = useState("");
   const [currentTime, setCurrentTime] = useState(0);
 
   const [events, setEvents] = useState<GameEvent[]>([]);
@@ -142,18 +156,18 @@ export function Tagger({ gameId }: { gameId: string }) {
     e.target.blur();
   }
 
-  function handleYouTubeSubmit(e: FormEvent<HTMLFormElement>) {
+  function handleLinkSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const videoId = parseYouTubeId(youTubeText);
-    if (!videoId) {
-      setError("That doesn't look like a YouTube link. Try https://www.youtube.com/watch?v=...");
+    const linked = parseVideoLink(linkText);
+    if (!linked) {
+      setError("That doesn't look like a YouTube or Google Drive video link.");
       return;
     }
-    window.localStorage.setItem(youTubeKey(gameId), videoId);
-    setSource({ kind: "youtube", videoId });
+    window.localStorage.setItem(linkKey(gameId), linkText.trim());
+    setSource(linked);
     setCurrentTime(0);
     setError("");
-    setStatus("Loaded YouTube video");
+    setStatus(linked.kind === "youtube" ? "Loaded YouTube video" : "Loading Google Drive video…");
     // Leave the text field so shortcuts work right away.
     (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -301,21 +315,22 @@ export function Tagger({ gameId }: { gameId: string }) {
               Video file (stays on your computer, nothing is uploaded):{" "}
               <input type="file" accept="video/*" onChange={handleFileChange} />
             </label>
-            <form className={styles.youtubeForm} onSubmit={handleYouTubeSubmit}>
-              <label htmlFor="youtube-link">or a YouTube link:</label>
+            <form className={styles.youtubeForm} onSubmit={handleLinkSubmit}>
+              <label htmlFor="video-link">or a YouTube / Google Drive link:</label>
               <input
-                id="youtube-link"
+                id="video-link"
                 type="text"
                 inputMode="url"
-                placeholder="https://www.youtube.com/watch?v=..."
-                value={youTubeText}
-                onChange={(e) => setYouTubeText(e.target.value)}
+                placeholder="https://drive.google.com/file/d/... or https://youtu.be/..."
+                value={linkText}
+                onChange={(e) => setLinkText(e.target.value)}
               />
               <button type="submit">Load</button>
             </form>
             <p className={styles.muted}>
-              Game footage with minors should be <strong>unlisted</strong> on YouTube, not public.
-              Private videos can&apos;t be embedded.
+              Game footage includes minors: use <strong>unlisted</strong> on YouTube, and
+              &quot;Anyone with the link&quot; (not public on the web) on Google Drive. Private
+              videos can&apos;t be played here.
             </p>
           </div>
           {source?.kind === "file" && (
@@ -324,6 +339,15 @@ export function Tagger({ gameId }: { gameId: string }) {
               onReady={handlePlayerReady}
               onTime={setCurrentTime}
               onError={handlePlayerError}
+            />
+          )}
+          {source?.kind === "drive" && (
+            <FilePlayer
+              url={driveStreamUrl(source.fileId)}
+              onReady={handlePlayerReady}
+              onTime={setCurrentTime}
+              onError={handlePlayerError}
+              loadErrorMessage={DRIVE_LOAD_ERROR}
             />
           )}
           {source?.kind === "youtube" && (
@@ -336,12 +360,16 @@ export function Tagger({ gameId }: { gameId: string }) {
           )}
           {!source && (
             <div className={styles.videoPlaceholder}>
-              Pick a local video file or paste a YouTube link to start tagging.
+              Pick a local video file or paste a YouTube or Google Drive link to start tagging.
             </div>
           )}
           {source && (
             <p className={styles.muted}>
-              {source.kind === "file" ? source.name : `YouTube ${source.videoId}`} ·{" "}
+              {source.kind === "file"
+                ? source.name
+                : source.kind === "youtube"
+                  ? `YouTube ${source.videoId}`
+                  : `Google Drive ${source.fileId}`} ·{" "}
               {formatTime(currentTime)}
             </p>
           )}
