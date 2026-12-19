@@ -8,6 +8,13 @@ dependencies = [
     "opencv-python-headless>=4.9",
 ]
 
+[project.optional-dependencies]
+# Swimmer detection (track_players). Pulls in PyTorch, so it is opt-in:
+# uv sync --extra players
+players = [
+    "rfdetr>=1.9",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8",
