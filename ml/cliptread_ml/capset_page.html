@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cap colour labelling</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#14181d; --panel:#1e242b; --text:#e8ecef; --muted:#8a96a3;
+          --red:#d8423a; --white:#f2f2f2; --unsure:#7c8794; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font:15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+         display:flex; flex-direction:column; align-items:center; min-height:100vh; }
+  header { width:100%; max-width:760px; padding:14px 16px 6px; display:flex;
+           align-items:center; gap:14px; }
+  h1 { font-size:16px; font-weight:600; margin:0; flex:1; }
+  .bar { width:100%; max-width:760px; height:6px; background:var(--panel); border-radius:3px;
+         margin:0 16px; overflow:hidden; }
+  .bar > div { height:100%; background:#4aa3df; width:0; transition:width .15s; }
+  #count { color:var(--muted); font-variant-numeric:tabular-nums; }
+  main { display:flex; gap:18px; padding:16px; align-items:flex-start; flex-wrap:wrap;
+         justify-content:center; }
+  .stage { position:relative; width:min(520px, 90vw); aspect-ratio:1; background:#000;
+           border-radius:8px; overflow:hidden; }
+  .stage img { width:100%; height:100%; image-rendering:pixelated; display:block; }
+  .stage .box { position:absolute; border:2px dashed rgba(255,230,0,.85); border-radius:3px;
+                pointer-events:none; }
+  .side { display:flex; flex-direction:column; gap:10px; width:200px; }
+  .ctx { width:200px; aspect-ratio:1; border-radius:6px; overflow:hidden; background:#000; }
+  .ctx img { width:100%; height:100%; display:block; }
+  .hint { color:var(--muted); font-size:13px; }
+  .buttons { display:flex; gap:10px; justify-content:center; padding:0 16px 10px; }
+  button { font:inherit; border:0; border-radius:8px; padding:12px 18px; cursor:pointer;
+           background:var(--panel); color:var(--text); min-width:120px; }
+  button:hover { filter:brightness(1.2); }
+  button kbd { font:600 13px ui-monospace, monospace; opacity:.7; margin-left:6px; }
+  .b-red { background:var(--red); color:#fff; }
+  .b-white { background:var(--white); color:#111; }
+  .b-unsure { background:var(--unsure); color:#fff; }
+  .flash { animation:flash .25s; }
+  @keyframes flash { from { outline:4px solid var(--c); } to { outline:4px solid transparent; } }
+  footer { display:flex; gap:10px; align-items:center; padding:6px 16px 24px; color:var(--muted);
+           font-size:13px; }
+  footer button { min-width:0; padding:8px 14px; }
+  #done { display:none; text-align:center; padding:40px; }
+  #done h2 { margin:0 0 8px; }
+  .last { font-size:13px; color:var(--muted); min-height:1.4em; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cap colour: red, white or unsure?</h1>
+  <span id="count"></span>
+</header>
+<div class="bar"><div id="fill"></div></div>
+<main id="work">
+  <div class="stage" id="stage"><img id="big" alt="swimmer crop, enlarged"><div class="box" id="box"></div></div>
+  <div class="side">
+    <div class="ctx"><img id="small" alt="same crop, smooth"></div>
+    <div class="hint">The dashed box is the detected swimmer. Label the cap of the swimmer
+      inside it. If the box holds two swimmers, no swimmer, or you cannot tell, press U.
+      Goalies wear red: label what you see.</div>
+    <div class="last" id="last"></div>
+  </div>
+</main>
+<div id="done"><h2>All done, thank you.</h2><p>Press Export to download your labels.</p></div>
+<div class="buttons">
+  <button class="b-red" data-label="red">Red <kbd>R</kbd></button>
+  <button class="b-white" data-label="white">White <kbd>W</kbd></button>
+  <button class="b-unsure" data-label="unsure">Unsure / not a swimmer <kbd>U</kbd></button>
+</div>
+<footer>
+  <button id="undo">Undo <kbd>Backspace</kbd></button>
+  <button id="export">Export labels</button>
+  <button id="reset">Start over</button>
+  <span>Progress is saved in this browser; you can close the page and come back.</span>
+</footer>
+<script>
+"use strict";
+const CROPS = __CROPS__;
+const KEY = "cliptread-caplabels-v1";
+let state = { labels: {}, order: [] };
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.labels) state = s; } catch (e) {}
+const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const ids = new Set(CROPS.map(c => c.id));
+state.order = state.order.filter(id => ids.has(id) && state.labels[id]);
+
+const $ = id => document.getElementById(id);
+function current() { return CROPS.find(c => !(c.id in state.labels)); }
+
+function render() {
+  const n = Object.keys(state.labels).filter(id => ids.has(id)).length;
+  $("count").textContent = n + " / " + CROPS.length;
+  $("fill").style.width = (100 * n / CROPS.length) + "%";
+  const c = current();
+  $("work").style.display = c ? "" : "none";
+  $("done").style.display = c ? "none" : "block";
+  if (!c) return;
+  $("big").src = c.src; $("small").src = c.src;
+  const [x1, y1, x2, y2] = c.box, b = $("box").style;
+  b.left = (x1 * 100) + "%"; b.top = (y1 * 100) + "%";
+  b.width = ((x2 - x1) * 100) + "%"; b.height = ((y2 - y1) * 100) + "%";
+  const prev = state.order[state.order.length - 1];
+  $("last").textContent = prev ? "Last: " + state.labels[prev] + " (Backspace to undo)" : "";
+}
+
+function label(l) {
+  const c = current();
+  if (!c) return;
+  state.labels[c.id] = l; state.order.push(c.id); save();
+  const st = $("stage");
+  st.style.setProperty("--c", l === "red" ? "#d8423a" : l === "white" ? "#f2f2f2" : "#7c8794");
+  st.classList.remove("flash"); void st.offsetWidth; st.classList.add("flash");
+  render();
+}
+
+function undo() {
+  const id = state.order.pop();
+  if (id) { delete state.labels[id]; save(); render(); }
+}
+
+function exportLabels() {
+  const out = {};
+  for (const c of CROPS) if (c.id in state.labels) out[c.id] = state.labels[c.id];
+  const blob = new Blob([JSON.stringify(out, null, 1)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "cap-labels.json";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "r") label("red");
+  else if (k === "w") label("white");
+  else if (k === "u") label("unsure");
+  else if (e.key === "Backspace") { e.preventDefault(); undo(); }
+  else return;
+});
+document.querySelectorAll("button[data-label]").forEach(b =>
+  b.addEventListener("click", () => label(b.dataset.label)));
+$("undo").addEventListener("click", undo);
+$("export").addEventListener("click", exportLabels);
+$("reset").addEventListener("click", () => {
+  if (confirm("Clear every label in this browser?")) { state = { labels: {}, order: [] }; save(); render(); }
+});
+render();
+</script>
+</body>
+</html>

@@ -22,6 +22,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .capclf import CapModel
 from .caps import COLOURS, cap_colour, cap_vote
 from .motion import CameraMotion
 from .swimmers import PersonDetector, find_swimmers
@@ -85,9 +86,22 @@ def track_video(
     min_seen: int = 5,
     overlay: str | None = None,
     log: bool = False,
+    cap_model: CapModel | None = None,
 ) -> PlayersFile:
+    """Detect, track and name the cap colour of every swimmer in `video`.
+
+    With `cap_model`, each frame's cap colour comes from the learned classifier
+    (`capclf`) instead of the HSV rule in `caps.cap_vote`, and votes count once each.
+    """
     teams = teams or {}
     colours = tuple(teams) or COLOURS
+    weights = None
+    if cap_model is not None:
+        colours = tuple(teams) or cap_model.classes
+        unknown = set(colours) - set(cap_model.classes)
+        if unknown:
+            raise ValueError(f"cap model knows {cap_model.classes}, not {sorted(unknown)}")
+        weights = {}
     tracker = Tracker(params)
     motion = CameraMotion()
     times: dict[int, float] = {}
@@ -103,7 +117,11 @@ def track_video(
         ref = ref @ np.linalg.inv(np.vstack([cam, [0.0, 0.0, 1.0]]))
         to_ref[idx] = ref
         boxes = find_swimmers(frame, detector)
-        tracker.update(idx, boxes, cam, [cap_vote(frame, b, colours) for b in boxes])
+        if cap_model is not None:
+            votes = [cap_model.vote(frame, b) for b in boxes]
+        else:
+            votes = [cap_vote(frame, b, colours) for b in boxes]
+        tracker.update(idx, boxes, cam, votes)
         if log and n % 50 == 0:
             print(
                 f"  {t:7.1f}s  {len(boxes)} swimmers, {len(tracker.active)} tracks", file=sys.stderr
@@ -117,7 +135,7 @@ def track_video(
         if len(tr.observations) < min_seen:
             continue
         v = {c: tr.votes.get(c, 0) for c in colours}
-        colour = cap_colour(v, colours)
+        colour = cap_colour(v, colours, weights=weights)
         out.append(
             PlayerTrack(
                 id=len(out) + 1,
@@ -194,7 +212,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--model", default="medium", help="RF-DETR size (default medium)")
     ap.add_argument("--threshold", type=float, default=0.2, help="detector score threshold")
+    ap.add_argument(
+        "--cap-model",
+        help="cap colour model JSON from `capclf train` (default: the HSV colour rule)",
+    )
     args = ap.parse_args(argv)
+    cap_model = CapModel.load(args.cap_model) if args.cap_model else None
 
     from .swimmers import RFDETRPersonDetector
 
@@ -206,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
         teams=dict(args.team),
         overlay=args.overlay,
         log=True,
+        cap_model=cap_model,
     )
     out = args.out or str(Path(args.video).with_suffix(".players.json"))
     result.save(out)

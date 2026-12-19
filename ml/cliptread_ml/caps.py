@@ -74,14 +74,21 @@ def cap_vote(
 VOTE_WEIGHT = {"red": 2.0, "white": 1.0, "dark": 1.0}
 
 
-def cap_colour(votes: dict[str, int], colours: Iterable[str] = COLOURS, min_votes: int = 3) -> str:
+def cap_colour(
+    votes: dict[str, int],
+    colours: Iterable[str] = COLOURS,
+    min_votes: int = 3,
+    weights: dict[str, float] | None = None,
+) -> str:
     """The colour with the most (weighted) frame votes among `colours`.
 
     "unknown" when fewer than `min_votes` frames voted. Pass only the colours
     the two teams wear (for example red and white) so that shadows don't vote
-    for a colour nobody is wearing.
+    for a colour nobody is wearing. `weights` defaults to `VOTE_WEIGHT`; pass {}
+    to count every vote once (the learned classifier needs no red bonus).
     """
+    weights = VOTE_WEIGHT if weights is None else weights
     if sum(votes.get(c, 0) for c in colours) < min_votes:
         return "unknown"
-    candidates = {c: votes.get(c, 0) * VOTE_WEIGHT.get(c, 1.0) for c in colours}
+    candidates = {c: votes.get(c, 0) * weights.get(c, 1.0) for c in colours}
     return max(candidates, key=lambda c: candidates[c])
