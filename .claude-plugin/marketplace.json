@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "cliptread",
+  "description": "ClipTread's own Claude Code plugins, kept in this repo.",
+  "owner": {
+    "name": "Shoalworks",
+    "url": "https://github.com/Shoalworks"
+  },
+  "plugins": [
+    {
+      "name": "cliptread-setup",
+      "source": "./plugins/cliptread-setup",
+      "description": "Sets up Claude Code for ClipTread: installing it also installs agent-skills.",
+      "dependencies": [
+        "agent-skills"
+      ]
+    },
+    {
+      "name": "agent-skills",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/addyosmani/agent-skills.git"
+      },
+      "description": "Addy Osmani's production-grade engineering skills (MIT), listed here unchanged from its own repo.",
+      "homepage": "https://github.com/addyosmani/agent-skills",
+      "license": "MIT"
+    }
+  ]
+}

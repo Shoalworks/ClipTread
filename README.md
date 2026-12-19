@@ -70,6 +70,40 @@ by default (set `CLIPTREAD_DB_PATH` to change it). `data/` is git-ignored, so
 your tags stay on your machine. The video file stays wherever it is on your
 disk. API details are in [`docs/api.md`](docs/api.md).
 
+## Claude Code setup (one time per clone)
+
+The repo ships its own Claude Code plugin, `cliptread-setup`
+([`plugins/cliptread-setup`](plugins/cliptread-setup)). Installing it also
+installs Addy Osmani's [agent-skills](https://github.com/addyosmani/agent-skills)
+(MIT): engineering workflow skills plus `/spec`, `/plan`, `/build`, `/test`,
+`/agent-skills:review` and `/ship`.
+
+Open Claude Code in the repo folder, accept the "trust this folder" prompt, and
+type:
+
+```
+/plugin install cliptread-setup --marketplace https://github.com/Shoalworks/ClipTread.git
+```
+
+Choose **project** scope if it asks, then run `/reload-plugins`. `/plugin` should
+list `cliptread-setup` and `agent-skills` under **Installed**.
+
+Prefer a terminal? These do the same thing:
+
+```powershell
+# Windows PowerShell, from the repo folder
+powershell -ExecutionPolicy Bypass -File scripts\setup-claude.ps1
+```
+
+```bash
+# macOS, Linux or Git Bash
+bash scripts/setup-claude.sh
+```
+
+Why one step is still needed: Claude Code never downloads a plugin from another
+repo just because a committed settings file asks for it, so each person installs
+once. Running the command again later updates it.
+
 ## Checks (the same ones CI runs on every PR)
 
 ```bash
