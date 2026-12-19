@@ -1,0 +1,7 @@
+{
+  "switch_ends_at_s": 1260.0,
+  "goals": [
+    {"name": "left", "box": [40, 470, 120, 560], "defended_by": "home"},
+    {"name": "right", "box": [1800, 470, 1880, 560], "defended_by": "away"}
+  ]
+}
