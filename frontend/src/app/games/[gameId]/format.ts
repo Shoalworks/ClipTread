@@ -1,0 +1,32 @@
+import type { EventType, Team } from "@/lib/events";
+
+/** Format seconds as m:ss.s, e.g. 754.5 -> "12:34.5". */
+export function formatTime(seconds: number): string {
+  const tenths = Math.round(Math.max(0, seconds) * 10);
+  const minutes = Math.floor(tenths / 600);
+  const rest = ((tenths % 600) / 10).toFixed(1).padStart(4, "0");
+  return `${minutes}:${rest}`;
+}
+
+export const EVENT_LABELS: Record<EventType, string> = {
+  shot: "Shot",
+  goal: "Goal",
+  exclusion: "Exclusion",
+  counterattack: "Counterattack",
+};
+
+export const EVENT_KEYS: Record<EventType, string> = {
+  shot: "S",
+  goal: "G",
+  exclusion: "E",
+  counterattack: "C",
+};
+
+export function formatCap(cap: number | null): string {
+  return cap === null ? "?" : String(cap);
+}
+
+/** Status line text, e.g. "Goal, home #7 at 12:34.5". */
+export function describeEvent(type: EventType, team: Team, cap: number | null, time: number) {
+  return `${EVENT_LABELS[type]}, ${team} #${formatCap(cap)} at ${formatTime(time)}`;
+}
