@@ -1,0 +1,68 @@
+[
+  {
+    "id": "t1",
+    "game_id": "fixture-game",
+    "type": "shot",
+    "time_s": 100.0,
+    "team": "home",
+    "cap_number": 5,
+    "source": "human",
+    "confidence": null,
+    "notes": null
+  },
+  {
+    "id": "t2",
+    "game_id": "fixture-game",
+    "type": "goal",
+    "time_s": 200.0,
+    "team": "home",
+    "cap_number": 7,
+    "source": "human",
+    "confidence": null,
+    "notes": "skip shot"
+  },
+  {
+    "id": "t3",
+    "game_id": "fixture-game",
+    "type": "shot",
+    "time_s": 300.0,
+    "team": "away",
+    "cap_number": null,
+    "source": "human",
+    "confidence": null,
+    "notes": null
+  },
+  {
+    "id": "t4",
+    "game_id": "fixture-game",
+    "type": "exclusion",
+    "time_s": 400.0,
+    "team": "away",
+    "cap_number": 3,
+    "source": "human",
+    "confidence": null,
+    "notes": null
+  },
+  {
+    "id": "t5",
+    "game_id": "fixture-game",
+    "type": "counterattack",
+    "time_s": 500.0,
+    "team": "home",
+    "cap_number": null,
+    "source": "human",
+    "confidence": null,
+    "notes": null
+  },
+  {
+    "id": "t6",
+    "game_id": "fixture-game",
+    "type": "turnover",
+    "time_s": 600.0,
+    "team": "away",
+    "cap_number": null,
+    "source": "human",
+    "confidence": null,
+    "notes": null
+  }
+]
