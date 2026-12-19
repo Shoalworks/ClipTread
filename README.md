@@ -1,6 +1,6 @@
 # ClipTread
 
-Upload a water polo game video, tag shots, goals, exclusions and counterattacks,
+Upload a water polo game video, tag shots, goals, exclusions, counterattacks and turnovers,
 and get per-player stats and highlight reels. The first version is a fast manual
 tagging tool; each phase after that has the AI do more of the tagging.
 
@@ -49,17 +49,17 @@ The home page shows "Backend is up" when both are running.
 4. Play the video and tag events with the keyboard. Each tag is saved to the
    backend at the current video time.
 
-| Key                         | Action                                           |
-| --------------------------- | ------------------------------------------------ |
-| `S` / `G` / `E` / `C`       | Tag shot / goal / exclusion / counterattack      |
-| `H` / `A`                   | Set team to home / away                          |
-| `0`-`9`                     | Type cap number (two digits max)                 |
-| `Backspace`                 | Clear cap number                                 |
-| `N`                         | Cap number unknown                               |
-| `Space`                     | Play / pause                                     |
-| `←` / `→`                   | Seek back / forward 5 s                          |
-| `Shift` + `←` / `→`         | Seek back / forward 1 s                          |
-| `Z`                         | Undo (delete) the last event tagged this session |
+| Key                         | Action                                                 |
+| --------------------------- | ------------------------------------------------------ |
+| `S` / `G` / `E` / `C` / `T` | Tag shot / goal / exclusion / counterattack / turnover |
+| `H` / `A`                   | Set team to home / away                                |
+| `0`-`9`                     | Type cap number (two digits max)                       |
+| `Backspace`                 | Clear cap number                                       |
+| `N`                         | Cap number unknown                                     |
+| `Space`                     | Play / pause                                           |
+| `←` / `→`                   | Seek back / forward 5 s                                |
+| `Shift` + `←` / `→`         | Seek back / forward 1 s                                |
+| `Z`                         | Undo (delete) the last event tagged this session       |
 
 Shortcuts are ignored while you type in a text field. The event list next to the
 video is sorted by time: click a row to jump to 2 s before that event, or use its
@@ -74,7 +74,7 @@ disk. API details are in [`docs/api.md`](docs/api.md).
 
 Once a game is tagged, ClipTread turns the tags into a box score: team totals
 plus one line per cap number with shot attempts, goals, shooting %, exclusions
-committed and counterattacks. Each team also gets exclusions drawn and a `?` row
+committed, counterattacks and turnovers. Each team also gets exclusions drawn and a `?` row
 for events tagged with an unknown cap. It reads only the tags, so it needs no
 GPU and no video.
 
@@ -96,18 +96,18 @@ It reads `CLIPTREAD_DB_PATH` (or `--db PATH`). Sample output:
 ```text
 Game 2027-01-10-vs-boulder: 11 events
 
-HOME: 2 goals on 5 shots (40.0%), exclusions committed 1, drawn 1, counterattacks 1
-   Cap  Shots  Goals    Sh%  Excl  Counter
-     3      2      1   50.0     0        1
-     7      2      1   50.0     1        0
-     ?      1      0    0.0     0        0
+HOME: 2 goals on 5 shots (40.0%), exclusions committed 1, drawn 1, counterattacks 1, turnovers 0
+   Cap  Shots  Goals    Sh%  Excl  Counter   TO
+     3      2      1   50.0     0        1    0
+     7      2      1   50.0     1        0    0
+     ?      1      0    0.0     0        0    0
   ? = cap unknown (1 events)
 
-AWAY: 1 goals on 2 shots (50.0%), exclusions committed 1, drawn 1, counterattacks 1
-   Cap  Shots  Goals    Sh%  Excl  Counter
-     4      0      0      -     1        0
-     9      2      1   50.0     0        0
-     ?      0      0      -     0        1
+AWAY: 1 goals on 2 shots (50.0%), exclusions committed 1, drawn 1, counterattacks 1, turnovers 0
+   Cap  Shots  Goals    Sh%  Excl  Counter   TO
+     4      0      0      -     1        0    0
+     9      2      1   50.0     0        0    0
+     ?      0      0      -     0        1    0
   ? = cap unknown (1 events)
 ```
 
@@ -118,11 +118,41 @@ AWAY: 1 goals on 2 shots (50.0%), exclusions committed 1, drawn 1, counterattack
 - An exclusion's team and cap are the player who was **excluded**. A team's
   "drawn" number is simply the other team's exclusions committed; who drew the
   foul isn't tagged, so there is no per-player "drawn" count yet.
+- A turnover's team and cap are the player who lost the ball.
 - An event with no cap number counts toward the team total and the `?` row,
   never toward a player.
 
 The same numbers come from `GET /games/{game_id}/stats`; see
 [`docs/api.md`](docs/api.md).
+
+## Highlight clip lists
+
+Once a game is tagged, build its highlight reels as text: a JSON list of clips
+for each team and each cap number, plus an optional file of ffmpeg commands you
+run yourself. Nothing here reads or uploads video.
+
+```bash
+cd backend
+uv run python -m app.highlights_cli 2027-01-10-vs-boulder -o clips.json \
+  --ffmpeg reels.sh --video "game.mp4"
+```
+
+- Each event becomes a clip from `--lead-in` seconds before it (default 5) to
+  `--tail` seconds after it (default 3). Clips in the same reel that overlap or
+  touch merge into one, so a shot and the goal right after it play once.
+  `--merge-gap 4` also merges clips up to 4 s apart.
+- You get a `home_team` and `away_team` reel with every event, and a reel per
+  player (`home_cap07`, ...). Events with no cap number go only in the team reel.
+- Filters: `--types goal,shot`, `--source human`. Pass `--duration` (video
+  length in seconds) to stop clips running past the end.
+- Read tags from a saved `GET /games/{id}/events` file instead of the database
+  with `--events events.json`.
+
+To cut the reels, install [ffmpeg](https://ffmpeg.org/download.html), copy
+`reels.sh` next to the video, make the output folder (`mkdir highlights`) and
+run the file. Each line works in bash, Git Bash and PowerShell (rename it to
+`reels.ps1` for PowerShell). Add `--no-audio` if the video has no sound track,
+and `--out-dir` to change where reels go.
 
 ## Claude Code setup (one time per clone)
 

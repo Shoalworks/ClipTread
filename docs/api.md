@@ -164,13 +164,13 @@ counts zero for both teams. An invalid `source` or game id returns `422`.
 
 Create an event. The body is an `EventCreate`:
 
-| Field        | Type                                                       | Required | Notes                     |
-| ------------ | ---------------------------------------------------------- | -------- | ------------------------- |
-| `type`       | `"shot"` \| `"goal"` \| `"exclusion"` \| `"counterattack"` | yes      |                           |
-| `time_s`     | number ≥ 0                                                 | yes      | Seconds from video start  |
-| `team`       | `"home"` \| `"away"`                                       | yes      |                           |
-| `cap_number` | integer 1-99 or `null`                                     | no       | Default `null` (unknown)  |
-| `notes`      | string or `null`                                           | no       | Default `null`            |
+| Field        | Type                                                                       | Required | Notes                    |
+| ------------ | -------------------------------------------------------------------------- | -------- | ------------------------ |
+| `type`       | `"shot"` \| `"goal"` \| `"exclusion"` \| `"counterattack"` \| `"turnover"` | yes      |                          |
+| `time_s`     | number ≥ 0                                                                 | yes      | Seconds from video start |
+| `team`       | `"home"` \| `"away"`                                                       | yes      |                          |
+| `cap_number` | integer 1-99 or `null`                                                     | no       | Default `null` (unknown) |
+| `notes`      | string or `null`                                                           | no       | Default `null`           |
 
 The server sets `id` (`"evt_"` + 12 hex chars), `game_id` (from the path),
 `source = "human"` and `confidence = null`.

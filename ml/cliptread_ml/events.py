@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
 
-EventType = Literal["shot", "goal", "exclusion", "counterattack"]
+EventType = Literal["shot", "goal", "exclusion", "counterattack", "turnover"]
 Team = Literal["home", "away"]
 Source = Literal["human", "model"]
 
