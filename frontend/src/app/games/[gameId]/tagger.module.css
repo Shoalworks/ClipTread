@@ -1,0 +1,225 @@
+/* Wider than the default 40rem <main> from globals.css. */
+.page {
+  max-width: 72rem;
+  margin: 2rem auto;
+  padding: 0 1.5rem;
+}
+
+.header h1 {
+  margin: 0.5rem 0 1rem;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 52rem) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.filePicker {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+.video,
+.videoPlaceholder {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0f172a;
+  border-radius: 0.5rem;
+}
+
+.videoPlaceholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #cbd5e1;
+}
+
+.muted {
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
+.status {
+  min-height: 1.5rem;
+  margin: 0.5rem 0;
+  font-weight: 600;
+}
+
+.error {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #fca5a5;
+  border-radius: 0.375rem;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.group legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+
+.panel button,
+.events button {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid #94a3b8;
+  border-radius: 0.375rem;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.panel button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.teamButton {
+  flex: 1;
+}
+
+.teamButton[aria-pressed="true"] {
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 2px currentColor;
+  font-weight: 700;
+}
+
+.home {
+  color: #1d4ed8;
+}
+
+.away {
+  color: #b45309;
+}
+
+.capInput {
+  width: 4rem;
+  padding: 0.4rem;
+  border: 1px solid #94a3b8;
+  border-radius: 0.375rem;
+  font: inherit;
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+.eventButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.eventButton {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.page kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 0.3em;
+  border: 1px solid #cbd5e1;
+  border-bottom-width: 2px;
+  border-radius: 0.25rem;
+  background: #f1f5f9;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.cheatSheet {
+  padding: 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.cheatSheet summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cheatSheet dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.35rem 0.75rem;
+  margin: 0.75rem 0 0;
+  font-size: 0.9rem;
+}
+
+.cheatSheet dd {
+  margin: 0;
+}
+
+.events {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+}
+
+.events th,
+.events td {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+}
+
+.events tbody tr {
+  cursor: pointer;
+}
+
+.events tbody tr:hover {
+  background: #f1f5f9;
+}
+
+.events tbody tr.activeRow {
+  background: #e0f2fe;
+}
+
+.events .seekButton {
+  border: none;
+  padding: 0;
+  background: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-decoration: underline;
+}
+
+.events .deleteButton {
+  padding: 0.2rem 0.5rem;
+  color: #b91c1c;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

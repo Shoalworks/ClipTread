@@ -35,6 +35,38 @@ npm run dev
 
 The home page shows "Backend is up" when both are running.
 
+## Tagging a game
+
+1. Start the backend and the frontend as in [Run it locally](#run-it-locally).
+2. Open http://localhost:3000. The home page lists games that already have
+   events. Click one, or type a new game id (letters, digits, `-` and `_`, e.g.
+   `2027-01-10-vs-boulder`) and press **Open**.
+3. On the game page, pick the game video from your computer. It plays straight
+   from your disk: **the video is never uploaded** (game footage includes minors).
+4. Play the video and tag events with the keyboard. Each tag is saved to the
+   backend at the current video time.
+
+| Key                         | Action                                           |
+| --------------------------- | ------------------------------------------------ |
+| `S` / `G` / `E` / `C`       | Tag shot / goal / exclusion / counterattack      |
+| `H` / `A`                   | Set team to home / away                          |
+| `0`-`9`                     | Type cap number (two digits max)                 |
+| `Backspace`                 | Clear cap number                                 |
+| `N`                         | Cap number unknown                               |
+| `Space`                     | Play / pause                                     |
+| `←` / `→`                   | Seek back / forward 5 s                          |
+| `Shift` + `←` / `→`         | Seek back / forward 1 s                          |
+| `Z`                         | Undo (delete) the last event tagged this session |
+
+Shortcuts are ignored while you type in a text field. The event list next to the
+video is sorted by time: click a row to jump to 2 s before that event, or use its
+delete button.
+
+**Where data is stored:** events go to a SQLite file, `backend/data/cliptread.db`
+by default (set `CLIPTREAD_DB_PATH` to change it). `data/` is git-ignored, so
+your tags stay on your machine. The video file stays wherever it is on your
+disk. API details are in [`docs/api.md`](docs/api.md).
+
 ## Checks (the same ones CI runs on every PR)
 
 ```bash

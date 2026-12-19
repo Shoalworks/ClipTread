@@ -3,18 +3,22 @@
 Run locally with `uv run fastapi dev` from the backend/ folder.
 """
 
-from fastapi import FastAPI
+import sqlite3
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException, Path, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import store
 from app.config import settings
-from app.events import EVENT_TYPES
+from app.events import EVENT_TYPES, Event, EventCreate, GameSummary
 
 app = FastAPI(title="ClipTread API", version=settings.version)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -29,3 +33,33 @@ def health() -> dict[str, str]:
 def event_types() -> list[str]:
     """The event types a tagger can create. See docs/event-schema.md."""
     return list(EVENT_TYPES)
+
+
+Db = Annotated[sqlite3.Connection, Depends(store.get_db)]
+GameId = Annotated[str, Path(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")]
+
+
+@app.get("/games")
+def list_games(db: Db) -> list[GameSummary]:
+    """Games that have tagged events, with event counts, sorted by game_id."""
+    return store.list_games(db)
+
+
+@app.get("/games/{game_id}/events")
+def list_events(game_id: GameId, db: Db) -> list[Event]:
+    """All events for a game, sorted by time."""
+    return store.list_events(db, game_id)
+
+
+@app.post("/games/{game_id}/events", status_code=status.HTTP_201_CREATED)
+def create_event(game_id: GameId, body: EventCreate, db: Db) -> Event:
+    """Tag a new event. The server assigns the id and marks it as human-made."""
+    return store.create_event(db, game_id, body)
+
+
+@app.delete("/games/{game_id}/events/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_event(game_id: GameId, event_id: str, db: Db) -> Response:
+    """Delete one event, e.g. to undo a mistaken tag."""
+    if not store.delete_event(db, game_id, event_id):
+        raise HTTPException(status_code=404, detail="Event not found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

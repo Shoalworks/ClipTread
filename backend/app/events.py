@@ -26,3 +26,20 @@ class Event(BaseModel):
     source: Source = "human"
     confidence: float | None = Field(default=None, ge=0, le=1)
     notes: str | None = None
+
+
+class EventCreate(BaseModel):
+    """What a client sends to create an event. The server fills in the rest."""
+
+    type: EventType
+    time_s: float = Field(ge=0, description="Seconds from the start of the video")
+    team: Team
+    cap_number: int | None = Field(default=None, ge=1, le=99)
+    notes: str | None = None
+
+
+class GameSummary(BaseModel):
+    """A game that has at least one tagged event."""
+
+    game_id: str
+    event_count: int
