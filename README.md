@@ -70,6 +70,35 @@ by default (set `CLIPTREAD_DB_PATH` to change it). `data/` is git-ignored, so
 your tags stay on your machine. The video file stays wherever it is on your
 disk. API details are in [`docs/api.md`](docs/api.md).
 
+## Highlight clip lists
+
+Once a game is tagged, build its highlight reels as text: a JSON list of clips
+for each team and each cap number, plus an optional file of ffmpeg commands you
+run yourself. Nothing here reads or uploads video.
+
+```bash
+cd backend
+uv run python -m app.highlights_cli 2027-01-10-vs-boulder -o clips.json \
+  --ffmpeg reels.sh --video "game.mp4"
+```
+
+- Each event becomes a clip from `--lead-in` seconds before it (default 5) to
+  `--tail` seconds after it (default 3). Clips in the same reel that overlap or
+  touch merge into one, so a shot and the goal right after it play once.
+  `--merge-gap 4` also merges clips up to 4 s apart.
+- You get a `home_team` and `away_team` reel with every event, and a reel per
+  player (`home_cap07`, ...). Events with no cap number go only in the team reel.
+- Filters: `--types goal,shot`, `--source human`. Pass `--duration` (video
+  length in seconds) to stop clips running past the end.
+- Read tags from a saved `GET /games/{id}/events` file instead of the database
+  with `--events events.json`.
+
+To cut the reels, install [ffmpeg](https://ffmpeg.org/download.html), copy
+`reels.sh` next to the video, make the output folder (`mkdir highlights`) and
+run the file. Each line works in bash, Git Bash and PowerShell (rename it to
+`reels.ps1` for PowerShell). Add `--no-audio` if the video has no sound track,
+and `--out-dir` to change where reels go.
+
 ## Claude Code setup (one time per clone)
 
 The repo ships its own Claude Code plugin, `cliptread-setup`
