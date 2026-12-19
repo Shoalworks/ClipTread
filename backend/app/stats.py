@@ -11,6 +11,7 @@ How events are counted (see docs/event-schema.md, "Open questions"):
   (committed the foul). A team's "exclusions drawn" is the other team's exclusions
   committed. Which player drew an exclusion is not in the schema, so it is not counted
   per player.
+- A turnover's `team` and `cap_number` are the player who lost possession.
 - Events with `cap_number = null` count toward the team totals and toward the team's
   `unknown_cap` line, never toward a player.
 """
@@ -31,6 +32,7 @@ class StatLine(BaseModel):
     goals: int = 0
     exclusions_committed: int = 0
     counterattacks: int = 0
+    turnovers: int = 0
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -49,6 +51,8 @@ class StatLine(BaseModel):
             self.exclusions_committed += 1
         elif event.type == "counterattack":
             self.counterattacks += 1
+        elif event.type == "turnover":
+            self.turnovers += 1
 
 
 class PlayerStats(StatLine):
@@ -111,13 +115,14 @@ def format_table(stats: GameStats) -> str:
     if stats.source:
         header += f" (source: {stats.source})"
     lines = [header]
-    cols = f"  {'Cap':>4} {'Shots':>6} {'Goals':>6} {'Sh%':>6} {'Excl':>5} {'Counter':>8}"
+    cols = f"  {'Cap':>4} {'Shots':>6} {'Goals':>6} {'Sh%':>6} {'Excl':>5} {'Counter':>8} {'TO':>4}"
     for team in stats.teams:
         lines += [
             "",
             f"{team.team.upper()}: {team.goals} goals on {team.shot_attempts} shots"
             f" ({_pct(team.shooting_pct)}%), exclusions committed {team.exclusions_committed},"
-            f" drawn {team.exclusions_drawn}, counterattacks {team.counterattacks}",
+            f" drawn {team.exclusions_drawn}, counterattacks {team.counterattacks},"
+            f" turnovers {team.turnovers}",
             cols,
         ]
         rows: list[tuple[str, StatLine]] = [(str(p.cap_number), p) for p in team.players]
@@ -128,7 +133,7 @@ def format_table(stats: GameStats) -> str:
         for cap, s in rows:
             lines.append(
                 f"  {cap:>4} {s.shot_attempts:>6} {s.goals:>6} {_pct(s.shooting_pct):>6}"
-                f" {s.exclusions_committed:>5} {s.counterattacks:>8}"
+                f" {s.exclusions_committed:>5} {s.counterattacks:>8} {s.turnovers:>4}"
             )
         if team.unknown_cap_events:
             lines.append(f"  ? = cap unknown ({team.unknown_cap_events} events)")

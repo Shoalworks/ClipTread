@@ -134,6 +134,7 @@ def test_stats_route(client: TestClient) -> None:
             "goals": 1,
             "exclusions_committed": 0,
             "counterattacks": 0,
+            "turnovers": 0,
             "shooting_pct": 50.0,
             "cap_number": 2,
         }
@@ -213,3 +214,13 @@ def test_stats_route_nested_shooting_pct_and_empty_game(client: TestClient) -> N
     assert away["shooting_pct"] == 100.0 and away["unknown_cap"]["shooting_pct"] == 100.0
     empty = client.get("/games/none/stats").json()
     assert empty["event_count"] == 0 and all(t["players"] == [] for t in empty["teams"])
+
+
+def test_turnovers() -> None:
+    events = [ev("turnover", "home", 5), ev("turnover", "home", None), ev("turnover", "away", 2)]
+    home, away = compute_game_stats("g1", events).teams
+    assert home.turnovers == 2 and away.turnovers == 1
+    assert home.players[0].cap_number == 5 and home.players[0].turnovers == 1
+    assert home.unknown_cap.turnovers == 1
+    assert home.shot_attempts == 0
+    assert "turnovers 2" in format_table(compute_game_stats("g1", events))

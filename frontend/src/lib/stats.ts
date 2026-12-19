@@ -9,6 +9,7 @@ export interface StatLine {
   goals: number;
   exclusions_committed: number;
   counterattacks: number;
+  turnovers: number;
   /** Goals as a percentage of shot attempts, one decimal. Null with no attempts. */
   shooting_pct: number | null;
 }

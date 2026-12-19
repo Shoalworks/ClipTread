@@ -29,7 +29,7 @@ function TeamSection({ team }: { team: TeamStats }) {
       <p>
         {team.goals} goals on {team.shot_attempts} shot attempts ({pct(team.shooting_pct)}) ·
         exclusions committed {team.exclusions_committed} / drawn {team.exclusions_drawn} ·
-        counterattacks {team.counterattacks}
+        counterattacks {team.counterattacks} · turnovers {team.turnovers}
       </p>
       {rows.length === 0 ? (
         <p className={styles.muted}>No events.</p>
@@ -43,6 +43,7 @@ function TeamSection({ team }: { team: TeamStats }) {
               <th scope="col">Sh%</th>
               <th scope="col">Excl</th>
               <th scope="col">Counter</th>
+              <th scope="col">TO</th>
             </tr>
           </thead>
           <tbody>
@@ -54,6 +55,7 @@ function TeamSection({ team }: { team: TeamStats }) {
                 <td>{pct(line.shooting_pct)}</td>
                 <td>{line.exclusions_committed}</td>
                 <td>{line.counterattacks}</td>
+                <td>{line.turnovers}</td>
               </tr>
             ))}
           </tbody>

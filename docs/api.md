@@ -88,6 +88,7 @@ attempts. `source` echoes the filter (`null` when not given).
       "goals": 2,
       "exclusions_committed": 1,
       "counterattacks": 1,
+      "turnovers": 0,
       "team": "home",
       "exclusions_drawn": 1,
       "unknown_cap": {
@@ -95,6 +96,7 @@ attempts. `source` echoes the filter (`null` when not given).
         "goals": 0,
         "exclusions_committed": 0,
         "counterattacks": 0,
+        "turnovers": 0,
         "shooting_pct": 0.0
       },
       "unknown_cap_events": 1,
@@ -104,6 +106,7 @@ attempts. `source` echoes the filter (`null` when not given).
           "goals": 1,
           "exclusions_committed": 0,
           "counterattacks": 1,
+          "turnovers": 0,
           "cap_number": 3,
           "shooting_pct": 50.0
         },
@@ -112,6 +115,7 @@ attempts. `source` echoes the filter (`null` when not given).
           "goals": 1,
           "exclusions_committed": 1,
           "counterattacks": 0,
+          "turnovers": 0,
           "cap_number": 7,
           "shooting_pct": 50.0
         }
@@ -123,6 +127,7 @@ attempts. `source` echoes the filter (`null` when not given).
       "goals": 1,
       "exclusions_committed": 1,
       "counterattacks": 1,
+      "turnovers": 0,
       "team": "away",
       "exclusions_drawn": 1,
       "unknown_cap": {
@@ -130,6 +135,7 @@ attempts. `source` echoes the filter (`null` when not given).
         "goals": 0,
         "exclusions_committed": 0,
         "counterattacks": 1,
+        "turnovers": 0,
         "shooting_pct": null
       },
       "unknown_cap_events": 1,
@@ -139,6 +145,7 @@ attempts. `source` echoes the filter (`null` when not given).
           "goals": 0,
           "exclusions_committed": 1,
           "counterattacks": 0,
+          "turnovers": 0,
           "cap_number": 4,
           "shooting_pct": null
         },
@@ -147,6 +154,7 @@ attempts. `source` echoes the filter (`null` when not given).
           "goals": 1,
           "exclusions_committed": 0,
           "counterattacks": 0,
+          "turnovers": 0,
           "cap_number": 9,
           "shooting_pct": 50.0
         }
