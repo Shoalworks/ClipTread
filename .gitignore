@@ -1,9 +1,48 @@
-__pycache__/
-*.egg-info/
-.venv/
-.pytest_cache/
-# game film and outputs stay local (film of minors, see plan)
+# Personal Claude Code notes and settings (shared rules live in CLAUDE.md)
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Video, data and model weights: never commit these
+data/
 *.mp4
 *.mov
-*.MOV
-*.events.json
+*.avi
+*.mkv
+*.m4v
+*.webm
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.ckpt
+wandb/
+runs/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Node
+node_modules/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

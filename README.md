@@ -1,84 +1,53 @@
 # ClipTread
 
-Water polo game film tagger. The AI proposes events on game film; a coach
-confirms or fixes each one; stats and highlight reels come only from accepted
-events.
+Upload a water polo game video, tag shots, goals, exclusions and counterattacks,
+and get per-player stats and highlight reels. The first version is a fast manual
+tagging tool; each phase after that has the AI do more of the tagging.
 
-This first version does one thing: **propose shot candidates** from a game
-video and write them to a per-game event file.
+This is a learning project: computer vision, model training and ML deployment,
+built by two people who each work with Claude Code.
 
-## Quick start
+## Repo layout
 
-```bash
-pip install -e ".[dev]"
+| Folder      | What lives there                                                      |
+| ----------- | --------------------------------------------------------------------- |
+| `frontend/` | Next.js (React, TypeScript) web app: upload, video player, tag buttons |
+| `backend/`  | FastAPI (Python) API: games, events, stats, highlight jobs             |
+| `ml/`       | Vision pipeline: detection, tracking, event spotting, cap numbers      |
+| `docs/`     | Shared contracts and decisions, starting with the event schema         |
 
-# Phone video is usually variable frame rate, which breaks timestamps.
-# Normalise to constant 30 fps first:
-ffmpeg -i raw.MOV -vf fps=30 -c:v libx264 -crf 20 -an game.mp4
+## Run it locally
 
-# Mark each goal mouth once (pixel box [x1, y1, x2, y2]); see examples/goals.json
-python -m cliptread detect-shots game.mp4 --goals goals.json --track-csv ball.csv
-```
-
-Output is `game.events.json`:
-
-```json
-{
-  "video": "game.mp4", "fps": 30.0, "frame_width": 1920, "frame_height": 1080,
-  "duration": 3600.0, "schema_version": 1,
-  "events": [
-    {
-      "type": "shot", "start": 2.0, "end": 4.3, "confidence": 0.94,
-      "source": "model", "status": "proposed", "players": [],
-      "evidence": {
-        "release_time": 3.0, "goal": "right", "peak_speed_fw_s": 0.77,
-        "alignment": 1.0, "reached_goal": true, "entered_goal_box": true, "...": "..."
-      }
-    }
-  ]
-}
-```
-
-`players` stays empty: in milestone 1 players are assigned by hand on the
-review page. `evidence` records why the call was made so the review page can
-show it.
-
-## How shot detection works
-
-1. **Find the ball** (`cliptread/ball.py`). Baseline: threshold yellow in HSV
-   and keep round blobs of plausible size, nearest to the last position. This
-   is a stand-in until a detector is fine-tuned on labelled frames; anything
-   with a `detect(frame) -> BallObs | None` method can replace it.
-2. **Clean the track** (`cliptread/shots.py`). Drop detections that imply
-   impossible speed, interpolate gaps up to 0.2 s, smooth, and compute
-   velocity in frame widths per second (fw/s) so thresholds do not depend on
-   resolution.
-3. **Apply shot rules.** A shot is a speed spike (default 0.45 fw/s) pointing
-   at a goal (cosine at least 0.8), released within 0.45 fw of that goal, that
-   reaches the goal box within 1.5 s or vanishes close to it. Spikes that never
-   reach the goal are kept as low confidence, because blocked shots look like
-   that. Candidates within 2 s are merged (rebounds).
-
-Confidence follows the plan's tiers: high (shown accepted), medium (queue for a
-yes or no), low (only under "possible misses").
-
-### Assumptions and guesses
-
-- One mostly fixed, side-on camera that covers both goals. With that framing,
-  1 fw is about the pool length, so a shot (15 to 25 m/s) is about 0.5 to 1
-  fw/s and a hard pass about 0.3 to 0.4 fw/s. All thresholds are guesses until
-  tuned on real film; `--shot-speed` and `--min-alignment` are exposed.
-- Perspective is ignored: shots toward or away from the camera look slower.
-  Pool registration (four clicked points, then a homography) fixes this later.
-- The yellow detector will confuse yellow caps, signage and lane ropes, and
-  loses the ball in splash.
-
-## Tests
+You need [Node.js 22+](https://nodejs.org/) and [uv](https://docs.astral.sh/uv/)
+(it installs the right Python for you).
 
 ```bash
-pytest -q
+# Terminal 1: API on http://localhost:8000 (docs at /docs)
+cd backend
+uv sync
+uv run fastapi dev
+
+# Terminal 2: web app on http://localhost:3000
+cd frontend
+npm install
+npm run dev
 ```
 
-Unit tests cover synthetic ball tracks (shot into goal, blocked shot, ball lost
-in splash, cross-pool pass, goalie outlet, detector glitch, rebound merge). An
-end-to-end test renders a small synthetic clip and runs the CLI on it.
+The home page shows "Backend is up" when both are running.
+
+## Checks (the same ones CI runs on every PR)
+
+```bash
+(cd backend && uv run ruff check . && uv run ruff format --check . && uv run pytest)
+(cd ml && uv run ruff check . && uv run ruff format --check . && uv run pytest)
+(cd frontend && npm run lint && npm run typecheck && npm run build)
+```
+
+## How we work
+
+See [`CLAUDE.md`](CLAUDE.md). Short version: branch off `main`, open a pull
+request, the other person reviews, then merge. Nobody pushes to `main` directly.
+
+## Status
+
+Phase 0 (setup). Stack choices are a starting point and easy to change.
