@@ -64,3 +64,51 @@ the same reason.
   usual next step.
 - Next step to measure properly: hand-label IDs on a 30 s clip, then count
   ID switches and misses (MOTA/IDF1) per change.
+
+## Who took the shot (`assign.py`)
+
+Links each shot from `detect-shots` to the swimmer track closest to the ball
+at release. It reads output files only, so it runs without the video or
+PyTorch:
+
+```bash
+uv run python -m cliptread_ml detect-shots data/clip960.mp4 --goals goals.json \
+    --track-csv data/clip.ball.csv --out data/clip.events.json
+uv run python -m cliptread_ml.assign data/clip.events.json data/clip.players.json \
+    --ball-csv data/clip.ball.csv --ball-width 960 \
+    --out data/clip.assigned.events.json --assignments data/clip.assign.json
+```
+
+- Ball and boxes are in the same frame's pixels at the same moment, so a
+  panning camera needs no registration. Use the ball CSV (`--track-csv`),
+  not `release_xy` from `--evidence`: with `ref_time_s` goals, `release_xy` is
+  in the goal's reference frame, not the frame on screen. `--evidence` is a
+  fallback for a fixed camera only.
+- `--ball-width` scales the ball when shots were found on a smaller copy
+  (960 px) and tracks on the 1080p film.
+- For each track: its box at the nearest sampled time (within 0.2 s), the
+  distance from the ball to the upper half of the box (the ball leaves from
+  above the head), over ball positions from 0.2 s before release up to
+  release, divided by box size. Further than 1 box size: not a candidate.
+  Confidence is closeness times how clear the gap to the next swimmer is.
+- The schema has no field for a track ID, so the shooter goes into `notes`
+  (`shooter: track 13 (red cap, home), ...`). `cap_number` stays null and
+  `team` keeps the detector's value (from the goal attacked); a mismatch with
+  the track's cap colour is flagged in `notes`. The full result per shot is in
+  `--assignments`.
+
+Results on game A, checked by eye on the release frames:
+
+| Shot (game time) | Label | Chosen track | Cap | Runner-up | By eye |
+| --- | --- | --- | --- | --- | --- |
+| 20:00.4 | shot, away, blocked | 1 | white | none | right: white cap holds the ball overhead, red defender's arm up beside him |
+| 20:33.5 | shot, home, blocked by goalie | 13 | red | 14 | right: red cap with arm up and ball in hand, white defender in front |
+| 25:19.4 | shot, away, saved (label not yet checked by David) | 5 | white | 15 | right: white cap shoots past a red defender's raised arm |
+
+3 of 3 right, every one with the ball inside the chosen box's upper half.
+All cap-colour teams agree with the team from the goal attacked. Only three
+shots, so this says the rule works when ball and tracks are found, not how
+often it does. Gaps: a blocked shot whose release is logged late can sit
+closer to the blocker (25:19 had the blocker as runner-up); goalies wear red
+whatever their team; and a swapped track ID names the wrong track even when
+the box is right.
