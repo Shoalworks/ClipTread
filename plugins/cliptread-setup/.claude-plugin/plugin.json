@@ -1,0 +1,12 @@
+{
+  "name": "cliptread-setup",
+  "version": "0.1.0",
+  "description": "Sets up Claude Code for ClipTread: installing it also installs Addy Osmani's agent-skills plugin (MIT).",
+  "author": {
+    "name": "Shoalworks"
+  },
+  "homepage": "https://github.com/Shoalworks/ClipTread",
+  "dependencies": [
+    "agent-skills"
+  ]
+}

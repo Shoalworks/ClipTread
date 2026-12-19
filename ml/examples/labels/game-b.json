@@ -1,0 +1,108 @@
+{
+  "game_id": "game-b",
+  "description": "Same pool and camera position as game-a, different opponent. Held-out test game: never used for tuning. 10:00-20:00 labelled by David (every shot). Passes he ruled out: 13:13 (to the goalie), 16:45 (to the 2 m player). Home attacks the right goal.",
+  "clip_start_s": 600,
+  "clip_end_s": 1200,
+  "events": [
+    {
+      "id": "game-b-ref-001",
+      "game_id": "game-b",
+      "type": "shot",
+      "time_s": 608.0,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David: blocked by the goalie"
+    },
+    {
+      "id": "game-b-ref-002",
+      "game_id": "game-b",
+      "type": "goal",
+      "time_s": 672.0,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David"
+    },
+    {
+      "id": "game-b-ref-003",
+      "game_id": "game-b",
+      "type": "goal",
+      "time_s": 717.0,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David"
+    },
+    {
+      "id": "game-b-ref-004",
+      "game_id": "game-b",
+      "type": "shot",
+      "time_s": 761.0,
+      "team": "away",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David: blocked by the goalie"
+    },
+    {
+      "id": "game-b-ref-005",
+      "game_id": "game-b",
+      "type": "shot",
+      "time_s": 837.0,
+      "team": "away",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David: blocked by the goalie"
+    },
+    {
+      "id": "game-b-ref-006",
+      "game_id": "game-b",
+      "type": "goal",
+      "time_s": 878.0,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David"
+    },
+    {
+      "id": "game-b-ref-007",
+      "game_id": "game-b",
+      "type": "shot",
+      "time_s": 1038.0,
+      "team": "away",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David: blocked by the goalie"
+    },
+    {
+      "id": "game-b-ref-008",
+      "game_id": "game-b",
+      "type": "goal",
+      "time_s": 1052.0,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David"
+    },
+    {
+      "id": "game-b-ref-009",
+      "game_id": "game-b",
+      "type": "goal",
+      "time_s": 1148.0,
+      "team": "home",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David"
+    }
+  ],
+  "ambiguous_s": []
+}

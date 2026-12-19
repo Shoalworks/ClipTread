@@ -34,6 +34,7 @@ class GoalZone:
     x2: float
     y2: float
     defended_by: Team = "home"
+    ref_time_s: float | None = None  # panning camera: the time of the frame the box was drawn on
 
     @property
     def center(self) -> tuple[float, float]:
@@ -72,7 +73,21 @@ def load_goals(path: str | Path) -> GoalSetup:
         team = g.get("defended_by", "home")
         if team not in ("home", "away"):
             raise ValueError(f"{path}: defended_by must be 'home' or 'away', got {team!r}")
-        zones.append(GoalZone(g["name"], min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2), team))
+        ref = g.get("ref_time_s")
+        zones.append(
+            GoalZone(
+                g["name"],
+                min(x1, x2),
+                min(y1, y2),
+                max(x1, x2),
+                max(y1, y2),
+                team,
+                None if ref is None else float(ref),
+            )
+        )
     if not zones:
         raise ValueError(f"{path}: no goals defined")
+    refs = [z.ref_time_s is not None for z in zones]
+    if any(refs) and not all(refs):
+        raise ValueError(f"{path}: give ref_time_s for every goal or for none")
     return GoalSetup(zones, data.get("switch_ends_at_s"))

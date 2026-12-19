@@ -35,11 +35,14 @@ from .goals import GoalSetup, GoalZone
 class ShotParams:
     shot_speed: float = 0.45  # fw/s needed at the peak
     release_speed_ratio: float = 0.5  # release = where speed first rose above this x shot_speed
-    min_alignment: float = 0.8  # cos(angle) between ball velocity and direction to goal
+    min_alignment: float = 0.8  # cos(angle) between release->peak and release->goal centre
     max_shot_distance: float = 0.45  # fw from goal at release
     arrival_horizon: float = 1.5  # s after release to look for the ball at the goal
     near_goal: float = 0.03  # fw from the goal box counts as "at the goal"
     lost_near_goal: float = 0.12  # fw: track vanishing this close to goal counts as arrival
+    leave_dist: float = 0.05  # fw: farther than this soon after arriving = passed by, not arrived
+    leave_window: float = 0.5  # s after arrival to check for leaving
+    flight_slack: float = 0.1  # s: arrival must come before the ball slows down, plus this
     max_gap: float = 0.2  # s of missing detections to interpolate across
     max_speed: float = 3.0  # fw/s; faster implied motion is a detector glitch
     cooldown: float = 2.0  # s; candidates closer than this are merged
@@ -145,13 +148,27 @@ def detect_shots(
     candidates: list[ShotCandidate] = []
     for a, b in _runs(fast):
         peak = a + int(np.nanargmax(tr.speed[a:b]))
-        ux, uy = tr.vx[peak] / tr.speed[peak], tr.vy[peak] / tr.speed[peak]
+
+        # Walk back to the release point.
+        rel = a
+        while rel > 0 and np.nan_to_num(tr.speed[rel - 1]) >= p.release_speed_ratio * p.shot_speed:
+            rel -= 1
+
+        # Shot direction: where the ball went between release and peak. The velocity at
+        # the peak alone misleads, since the peak often comes as the ball reaches the goal,
+        # where the direction to the box centre swings sideways.
+        ox, oy = tr.x[rel], tr.y[rel]
+        mx, my = tr.x[peak] - ox, tr.y[peak] - oy
+        m = np.hypot(mx, my)
+        if not m > 0:
+            continue
+        ux, uy = mx / m, my / m
 
         # Which goal is it heading for?
         best_goal, best_align = None, -1.0
         for g in goals:
             gx, gy = g.center
-            dx, dy = gx - tr.x[peak], gy - tr.y[peak]
+            dx, dy = gx - ox, gy - oy
             n = np.hypot(dx, dy)
             if n == 0:
                 continue
@@ -161,17 +178,23 @@ def detect_shots(
         if best_goal is None or best_align < p.min_alignment:
             continue
 
-        # Walk back to the release point.
-        rel = a
-        while rel > 0 and np.nan_to_num(tr.speed[rel - 1]) >= p.release_speed_ratio * p.shot_speed:
-            rel -= 1
         rel_dist = best_goal.distance(tr.x[rel], tr.y[rel]) / frame_width
         if np.isnan(rel_dist) or rel_dist > p.max_shot_distance:
             continue
 
         # Look ahead: does the ball reach (or vanish at) the goal?
         t_rel = tr.t[rel]
-        horizon = np.flatnonzero((tr.t >= t_rel) & (tr.t <= t_rel + p.arrival_horizon))
+        # Only this flight counts: stop looking once the ball slows down, so a pass to a
+        # player at the goal followed by their shot is not one "shot that arrived".
+        t_end = t_rel + p.arrival_horizon
+        slow = np.flatnonzero(
+            (np.arange(len(tr.t)) > peak)
+            & np.isfinite(tr.speed)
+            & (tr.speed < p.release_speed_ratio * p.shot_speed)
+        )
+        if len(slow):
+            t_end = min(t_end, tr.t[slow[0]] + p.flight_slack)
+        horizon = np.flatnonzero((tr.t >= t_rel) & (tr.t <= t_end))
         min_dist, arrive_i, in_box = np.inf, None, False
         last_seen_dist = None
         for i in horizon:
@@ -186,6 +209,16 @@ def detect_shots(
             if best_goal.contains(tr.x[i], tr.y[i]):
                 in_box = True
         reached = min_dist <= p.near_goal
+        # A ball that skims past the box and carries on (a pass across the goal mouth)
+        # did not arrive: a shot ends at the goal, caught, in the net or blocked there.
+        passed_by = False
+        if reached and arrive_i is not None:
+            t_a = tr.t[arrive_i]
+            after = np.flatnonzero((tr.t > t_a) & (tr.t <= t_a + p.leave_window) & tr.observed)
+            if any(
+                best_goal.distance(tr.x[i], tr.y[i]) / frame_width > p.leave_dist for i in after
+            ):
+                reached, passed_by = False, True
         track_ends = len(horizon) and np.isnan(tr.x[horizon[-1]])
         lost_near = (
             not reached
@@ -220,6 +253,7 @@ def detect_shots(
                     "alignment": round(float(best_align), 3),
                     "reached_goal": bool(reached),
                     "lost_near_goal": bool(lost_near),
+                    "passed_by": bool(passed_by),
                     "entered_goal_box": bool(in_box),
                     "closest_to_goal_fw": None if np.isinf(min_dist) else round(float(min_dist), 3),
                 },
@@ -227,6 +261,37 @@ def detect_shots(
         )
 
     return _merge(candidates, p.cooldown)
+
+
+def detect_shots_panning(
+    rows: Sequence[tuple[float, BallObs | None, Sequence[np.ndarray | None]]],
+    goals: Sequence[GoalZone],
+    frame_width: int,
+    params: ShotParams | None = None,
+) -> list[ShotCandidate]:
+    """Shots from a panning camera, one goal at a time in that goal's reference frame.
+
+    Each row is (time, ball, [frame -> reference homography for each goal]), as
+    `camera.scan_registered` yields them. The ball is mapped into the frame
+    where the goal box was drawn, so the box is fixed and the measured speed
+    excludes camera pan and zoom. Frames that don't match the reference
+    count as "ball not seen".
+    """
+    p = params or ShotParams()
+    found: list[ShotCandidate] = []
+    for gi, goal in enumerate(goals):
+        obs: list[tuple[float, BallObs | None]] = []
+        for t, ball, hs in rows:
+            h = hs[gi]
+            if ball is None or h is None:
+                obs.append((t, None))
+                continue
+            q = h @ np.array([ball.x, ball.y, 1.0])
+            obs.append(
+                (t, BallObs(float(q[0] / q[2]), float(q[1] / q[2]), ball.radius, ball.score))
+            )
+        found += detect_shots(obs, [goal], frame_width, p)
+    return _merge(found, p.cooldown)
 
 
 def _merge(cands: list[ShotCandidate], cooldown: float) -> list[ShotCandidate]:
