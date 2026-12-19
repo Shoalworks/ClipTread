@@ -102,3 +102,51 @@ goals registered fine around the missed shots, but the ball was found in only
 the ball finder is the bottleneck: next is a trained ball detector. Speeds
 are still in reference-frame widths, not metres, and perspective across the
 pool is ignored.
+
+## Training a ball detector
+
+The colour-based ball finder misses the ball in splash and hands, so the next
+step is a YOLO11 model fine-tuned on hand-labelled frames. The ball is only
+about 20-40 px wide in 1080p film, so training and inference run at
+`imgsz 1280`. Code: `cliptread_ml/yolo_ball.py` (detector),
+`cliptread_ml/yolo_data.py` and `scripts/make_yolo_dataset.py` (split),
+`scripts/train_ball.py` (training).
+
+Labelled frames go in `data/` (git-ignored), one folder per game:
+
+```
+data/frames/game-a/images/game-a_01140_267.jpg   # game id, then video time 1140.267 s
+data/frames/game-a/labels/game-a_01140_267.txt   # YOLO format: 0 cx cy w h (0..1); empty = no ball
+```
+
+On the Windows PC with the NVIDIA card (PowerShell, from `ml\`):
+
+```powershell
+py -3.12 -m venv .venv-yolo
+.venv-yolo\Scripts\Activate.ps1
+# CUDA build of PyTorch first; pick the CUDA version for your driver on pytorch.org
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+pip install ultralytics
+pip install -e .
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+
+# Split BY GAME: train on game-a, validate on game-b.
+python scripts\make_yolo_dataset.py data\frames\game-a data\frames\game-b --val-game game-b --out data\yolo-ball
+
+# Train (yolo11n, 1280 px). Lower --batch if the GPU runs out of memory; --model s for a bigger net.
+python scripts\train_ball.py --data data\yolo-ball\data.yaml --epochs 100 --batch 8
+# -> prints the path of runs\ball\yolo11\weights\best.pt
+
+# Use it in the shot pipeline, then score as above.
+python -m cliptread_ml detect-shots data\game-b.mp4 --goals goals.json --detector yolo `
+    --weights runs\ball\yolo11\weights\best.pt --track-csv data\ball-yolo.csv
+python -m cliptread_ml score data\game-b.events.json examples\labels\game-b.json -v
+```
+
+With a single labelled game `make_yolo_dataset.py` falls back to a time split
+(last 20% of the timeline as val, 5 s gap) and warns: same game, same players
+and light, so validation scores will flatter the model. Report results on a
+game it never trained on. `--conf` and `--imgsz` tune the detector at
+inference; weights (`*.pt`) and `runs/` are git-ignored, never commit them.
+With uv instead of pip: `uv sync --extra yolo` (installs the CPU or default
+torch build; install the CUDA one over it).
