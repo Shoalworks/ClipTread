@@ -98,6 +98,15 @@ The rule was run on the same JPG crops; on the original frames it scores about
 the same (60% on A, 50% on B). These labels are a stand-in: replace them with
 a coach's labels on the full page (about 340 crops) and rerun `evaluate`.
 
+Per track the gain does not show yet. With a model trained on game B only, the
+30 s game A clip gave 20 tracks, 15 of them red (about half should be white),
+and the 17 labelled crops of that clip sat in a track of the right colour 14
+times, the same as with the rule. In the pipeline every box votes, including
+boxes around two swimmers and splash, which the labelled set leaves out as
+unsure, and a model from one game leans to one colour on the other. More
+labels from both games, and votes only from confident single-swimmer boxes,
+are the next things to try.
+
 ## Known gaps and guesses
 
 - Goalkeepers wear red caps, so the goalie of the white-capped team reads as
