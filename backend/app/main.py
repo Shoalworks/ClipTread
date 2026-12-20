@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, HTTPException, Path, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
-from app import store
+from app import drive, store
 from app.config import settings
 from app.events import EVENT_TYPES, Event, EventCreate, GameSummary, Source
 from app.stats import GameStats, compute_game_stats
@@ -22,6 +22,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
+
+app.include_router(drive.router)
 
 
 @app.get("/health")

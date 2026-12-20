@@ -43,8 +43,10 @@ The home page shows "Backend is up" when both are running.
    `2027-01-10-vs-boulder`) and press **Open**.
 3. On the game page, pick the game video from your computer, or paste a YouTube
    or Google Drive link. Drive files must be shared as "Anyone with the link" and
-   be .mp4 or .webm; see `frontend/.env.example` for an optional API key that
-   makes Drive playback more reliable. A local file plays straight from your disk: **it is never uploaded**
+   be .mp4 or .webm. The backend streams Drive videos to the player, so it must be
+   running; see `backend/.env.example` for an optional `GOOGLE_API_KEY` that makes
+   large or popular files more reliable. Google can block a file for up to 24 hours
+   after many views; the page says so, and a downloaded copy always works. A local file plays straight from your disk: **it is never uploaded**
    (game footage includes minors). On YouTube, keep game footage **unlisted**,
    not public; private videos can't be embedded. The page remembers each game's
    video link in your browser.
