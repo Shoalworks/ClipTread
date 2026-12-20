@@ -126,7 +126,8 @@ How it works:
    `switch_ends_at_s` (teams change ends at half time) from `goals.json`.
 5. Goal or not: after a goal the person filming swings to mid-pool for the
    restart. Ten seconds after release, if the picture centre (mapped into the
-   attacked goal's reference frame) is 0.60 to 0.70 fw from that goal, the
+   attacked goal's reference frame) is 0.60 to 0.70 fw along the pool from
+   the goal box's pool-side edge, the
    notes say "camera went to mid-pool (goal?)" and the review page guesses
    goal (`camera_offset_fw` and `camera_says_goal` in `--evidence`). Set on
    game A and St. Rita (24/25 there, but seen while choosing it), then fixed

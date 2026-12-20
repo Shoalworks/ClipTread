@@ -298,22 +298,24 @@ def camera_offset(
     frame_size: tuple[int, int],
     max_dt: float = 0.5,
 ) -> float | None:
-    """How far the picture centre is from the goal at time t, in frame widths.
+    """How far along the pool the picture centre is from the goal at time t, in frame widths.
 
     Measured in that goal's reference frame (where its box was drawn), so it is
-    "where is the camera pointing", not where the goal sits on screen. None if no
-    frame near t matched that goal's reference (goal out of view, close-up).
+    "where is the camera pointing", not where the goal sits on screen: the
+    horizontal distance from the box's pool-side edge (right edge of a goal on
+    the left of its reference frame, left edge of one on the right) to the
+    picture centre, positive towards mid-pool. Uses the first frame at or after
+    t (within `max_dt`). None if that frame didn't match the goal's reference
+    (goal out of view, close-up).
     """
-    if not rows:
-        return None
-    row = min(rows, key=lambda r: abs(r[0] - t))
-    h = row[2][goal_index]
-    if abs(row[0] - t) > max_dt or h is None:
+    row = next((r for r in rows if t <= r[0] <= t + max_dt), None)
+    if row is None or row[2][goal_index] is None:
         return None
     w, ht = frame_size
-    q = h @ np.array([w / 2, ht / 2, 1.0])
-    cx, cy = goal.center
-    return float(np.hypot(q[0] / q[2] - cx, q[1] / q[2] - cy) / w)
+    q = row[2][goal_index] @ np.array([w / 2, ht / 2, 1.0])
+    px = q[0] / q[2]
+    d = px - goal.x2 if goal.center[0] < w / 2 else goal.x1 - px
+    return float(d / w)
 
 
 def detect_shots_panning(

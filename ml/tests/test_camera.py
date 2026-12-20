@@ -109,9 +109,11 @@ def test_camera_offset_is_where_the_picture_centre_points():
     h = 450
     start = camera_offset(rows, 0, goal, 1.0, (W, h))
     later = camera_offset(rows, 0, goal, 14.0, (W, h))
-    cx, cy = goal.center
-    assert start == pytest.approx(np.hypot(W / 2 - cx, h / 2 - cy) / W)
-    assert later == pytest.approx(np.hypot(W / 2 - 0.5 * W - cx, h / 2 - cy) / W)
+    # right goal: from its left (pool-side) edge to the picture centre, along the pool
+    assert start == pytest.approx((760 - W / 2) / W)
+    assert later == pytest.approx((760 - (W / 2 - 0.5 * W)) / W)
+    left = GoalZone("left", 40, 110, 150, 215, "home")
+    assert camera_offset(rows, 0, left, 1.0, (W, h)) == pytest.approx((W / 2 - 150) / W)
     assert camera_offset(rows, 0, goal, 30.0, (W, h)) is None  # no frame near that time
     assert camera_offset([(1.0, None, [None])], 0, goal, 1.0, (W, h)) is None
 
@@ -119,7 +121,7 @@ def test_camera_offset_is_where_the_picture_centre_points():
 def test_camera_swinging_to_mid_pool_after_the_shot_says_goal():
     goal = GoalZone("right", 760, 110, 870, 215, "away")
     setup = GoalSetup([goal])
-    for pan, says in ((0.3, True), (0.0, False), (0.6, False)):
+    for pan, says in ((0.35, True), (0.0, False), (0.6, False)):
         shots = detect_shots_panning(_shot_rows(pan), [goal], W, frame_height=450)
         assert len(shots) == 1
         off = shots[0].evidence["camera_offset_fw"]
