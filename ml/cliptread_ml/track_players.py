@@ -24,6 +24,8 @@ import numpy as np
 
 from .capclf import CapModel
 from .caps import COLOURS, cap_colour, cap_vote
+from .goalies import GoalFrames, GoalieParams, find_goalies, scale_goals
+from .goals import GoalSetup, load_goals
 from .motion import CameraMotion
 from .swimmers import PersonDetector, find_swimmers
 from .tracking import StitchParams, Tracker, TrackParams, stitch_tracks
@@ -33,6 +35,7 @@ from .tracking import StitchParams, Tracker, TrackParams, stitch_tracks
 DEFAULT_TEAMS = {"red": "home", "white": "away"}
 
 DRAW = {"red": (40, 40, 230), "white": (245, 245, 245), "dark": (60, 60, 60)}
+GOALIE = (0, 230, 255)  # yellow
 
 
 @dataclass
@@ -50,6 +53,10 @@ class PlayerTrack:
     box_votes: list[str | None] = field(default_factory=list)
     # times where two pieces of track were joined after tracking; check these first
     joined_at_s: list[float] = field(default_factory=list)
+    # "goalie" when the track stays in front of one goal (needs --goals); team is then that
+    # goal's defender, not the cap colour's team (goalie caps read red for both teams)
+    role: str | None = None
+    goal: str | None = None
 
 
 @dataclass
@@ -93,11 +100,14 @@ def track_video(
     overlay: str | None = None,
     log: bool = False,
     cap_model: CapModel | None = None,
+    goals: GoalSetup | None = None,
+    goalie_params: GoalieParams | None = None,
 ) -> PlayersFile:
     """Detect, track and name the cap colour of every swimmer in `video`.
 
     With `cap_model`, each frame's cap colour comes from the learned classifier
     (`capclf`) instead of the HSV rule in `caps.cap_vote`, and votes count once each.
+    With `goals`, a track that stays in front of one goal is its goalie (`goalies.py`).
     """
     teams = teams or DEFAULT_TEAMS
     colours = tuple(teams) or COLOURS
@@ -115,6 +125,7 @@ def track_video(
     ref = np.eye(3)
     width = height = 0
     fps = cv2.VideoCapture(video).get(cv2.CAP_PROP_FPS) or 30.0
+    goal_frames = GoalFrames(video, goals) if goals else None
 
     for n, (idx, t, frame) in enumerate(sampled_frames(video, every)):
         height, width = frame.shape[:2]
@@ -122,6 +133,8 @@ def track_video(
         cam = motion.update(frame)
         ref = ref @ np.linalg.inv(np.vstack([cam, [0.0, 0.0, 1.0]]))
         to_ref[idx] = ref
+        if goal_frames:
+            goal_frames.update(t, frame)
         boxes = find_swimmers(frame, detector)
         if cap_model is not None:
             votes = [cap_model.vote(frame, b) for b in boxes]
@@ -158,6 +171,12 @@ def track_video(
                 joined_at_s=[round(times[i], 3) for i in tr.joins],
             )
         )
+    if goal_frames and goals:
+        paths = [goal_frames.path(p.id, p.boxes) for p in out]
+        found = find_goalies(paths, goals, width, goalie_params)
+        for p in out:
+            if p.id in found:
+                p.role, p.goal, p.team = "goalie", found[p.id].goal, found[p.id].team
     result = PlayersFile(
         video=Path(video).name,
         sample_fps=round(fps / every, 3),
@@ -186,6 +205,9 @@ def write_overlay(video: str, result: PlayersFile, every: int, path: str) -> Non
             p1, p2 = (int(x1), int(y1)), (int(x2), int(y2))
             cv2.rectangle(frame, p1, p2, bgr, 2)
             label = str(tr.id)
+            if tr.role == "goalie":  # yellow outer box and "GK home" style label
+                cv2.rectangle(frame, (p1[0] - 4, p1[1] - 4), (p2[0] + 4, p2[1] + 4), GOALIE, 2)
+                label, bgr = f"{tr.id} GK {tr.team}", GOALIE
             cv2.putText(
                 frame, label, (p1[0], p1[1] - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 4
             )
@@ -223,8 +245,22 @@ def main(argv: list[str] | None = None) -> int:
         "--cap-model",
         help="cap colour model JSON from `capclf train` (default: the HSV colour rule)",
     )
+    ap.add_argument(
+        "--goals",
+        help="goals.json (as for detect-shots): a track that stays in front of a goal is its "
+        "goalie and gets the defending team",
+    )
+    ap.add_argument(
+        "--goals-width",
+        type=int,
+        help="width of the video the goal boxes were drawn on, if not this one (e.g. 960)",
+    )
     args = ap.parse_args(argv)
     cap_model = CapModel.load(args.cap_model) if args.cap_model else None
+    goals = load_goals(args.goals) if args.goals else None
+    if goals and args.goals_width:
+        width = cv2.VideoCapture(args.video).get(cv2.CAP_PROP_FRAME_WIDTH)
+        goals = scale_goals(goals, width / args.goals_width)
 
     from .swimmers import RFDETRPersonDetector
 
@@ -237,6 +273,7 @@ def main(argv: list[str] | None = None) -> int:
         overlay=args.overlay,
         log=True,
         cap_model=cap_model,
+        goals=goals,
     )
     out = args.out or str(Path(args.video).with_suffix(".players.json"))
     result.save(out)
@@ -246,6 +283,9 @@ def main(argv: list[str] | None = None) -> int:
     for t in result.tracks:
         by_colour[t.cap_colour] = by_colour.get(t.cap_colour, 0) + 1
     print(f"  by cap colour: {by_colour}", file=sys.stderr)
+    for t in result.tracks:
+        if t.role == "goalie":
+            print(f"  goalie: track {t.id}, {t.goal} goal, {t.team}", file=sys.stderr)
     return 0
 
 
