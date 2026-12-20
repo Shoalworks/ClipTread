@@ -1,7 +1,7 @@
-# Possession, turnovers, counterattacks and (later) exclusions
+# Possession, turnovers, counterattacks and exclusions
 
 First pass at the events beyond shots. Turnovers and counterattacks come from
-a possession timeline; exclusions are designed here but not built yet.
+a possession timeline; exclusions from a swimmer going into a re-entry corner.
 
 ```bash
 cd ml
@@ -94,7 +94,7 @@ The first version allowed only 6 s between the shot and the camera leaving;
 on this clip that turned all four post-shot changes into turnovers, so it is
 now 12 s.
 
-## Exclusions (designed, not built)
+## Exclusions (first version: corner entry)
 
 An exclusion does not change possession, so the camera timeline can't see it
 directly. What an excluded player and a man-down team look like on film:
@@ -109,7 +109,7 @@ directly. What an excluded player and a man-down team look like on film:
    plus the goalie, usually set in a 4-2 or 3-3. Possession lasts up to 20 s
    (or until a goal), then the excluded player re-enters from the corner.
 
-Plan, simplest first:
+Plan, simplest first (A is built, in `exclusions.py`):
 
 - **A. Corner entry.** Mark the two re-entry corners in `goals.json` next to
   each goal box, then flag a track that ends, or sits, inside a corner zone
@@ -120,6 +120,37 @@ Plan, simplest first:
   Waits on better cap colour.
 - **C. Learn it.** Once there are a few dozen labelled exclusions, train a
   small classifier on per-phase features (A, B, pause, phase length).
+
+### Corner entry, as built
+
+```bash
+uv run python -m cliptread_ml.track_players data/game.mp4 --out data/game.players.json
+uv run python -m cliptread_ml.exclusions data/game.mp4 data/game.players.json \
+    --goals data/goals.json --homographies data/game.homs.npz --views data/game.views.csv \
+    --game-id game-c --out data/game.exclusions.events.json --report data/game.exclusions.json
+```
+
+Corner zones go in `goals.json` as `"reentry": [[x1, y1, x2, y2]]` on each
+goal, drawn on that goal's reference frame like its box. A **corner stay** is
+a track that was out in the pool at least 2 s, then spends 3 s in a zone, or
+ends there after 1 s (the detector drops swimmers right against the wall, so
+a track often ends as the player arrives). It must start while play is at
+that end. The excluded team is the team defending that goal; play staying at
+that end 10 s or more after (man-up) raises the confidence. Stays at one
+corner within 20 s are one exclusion, timed 3 s before the first entry.
+
+Game C only shows the **far-side** corners: the near ones are under the
+camera. Ask whoever films to keep the near corner in frame, or accept that
+exclusions sent to the near side are missed.
+
+First run, game C 3:45 to 4:32 (tracking is about 6 s per second of video on
+a cloud CPU, so only a 47 s clip): one candidate at 4:05, from corner stays
+4:08 to 4:27 at the left goal. By eye, a white cap swims into the far-left
+corner and waits about 16 s, which looks like a real exclusion. The first
+zone, drawn a little right of the corner, found nothing: the stay sat just
+outside it, so zones should be generous along the wall. Team names follow
+the placeholder `defended_by` in the game C goals file, so this call says
+home where the cap is white.
 
 Offensive fouls and exclusions on the attacking team do change possession,
 so they show up as turnovers today; labels will tell which is which.

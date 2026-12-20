@@ -319,6 +319,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--homographies", help=".npz cache: read it if it exists, else scan and write")
     ap.add_argument("--views", help="views CSV from possession.py, to require play at that end")
     ap.add_argument("--end", type=float, help="last second to scan")
+    ap.add_argument(
+        "--track-offset", type=float, default=0.0, help="add to track times (tracks of a clip)"
+    )
     ap.add_argument("--game-id", default="game")
     ap.add_argument("--out", help="exclusion events JSON")
     ap.add_argument("--report", help="corner stays and candidates as JSON")
@@ -335,6 +338,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.homographies:
             homs.save(args.homographies)
     players = load_players(args.players)
+    for tr in players.tracks:
+        for b in tr.boxes:
+            b[0] += args.track_offset
     p = ExclusionParams()
     stays = corner_stays(players.tracks, reentry, homs, p)
     phases = find_phases(load_views(args.views), setup) if args.views else None
