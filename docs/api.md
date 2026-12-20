@@ -168,6 +168,32 @@ attempts. `source` echoes the filter (`null` when not given).
 An unknown game is not a `404`: it returns `200` with `event_count: 0` and all
 counts zero for both teams. An invalid `source` or game id returns `422`.
 
+## `GET /games/{game_id}/answer-key`
+
+The human tags inside a tagged range, in the label format `python -m cliptread_ml score`
+reads (same shape as `ml/examples/labels/*.json`). Model events and tags outside the range are
+left out, so untagged parts of the video don't count as false detections.
+
+Query parameters: `clip_start_s` (required, ≥ 0), `clip_end_s` (required, after the start),
+`description` (optional note). A backwards range returns 422.
+
+```json
+{
+  "game_id": "2027-01-10-vs-boulder",
+  "description": "Q1 and Q2, tagged by Jonathan",
+  "clip_start_s": 0.0,
+  "clip_end_s": 960.0,
+  "ambiguous_s": [],
+  "events": [ { "id": "evt_...", "type": "goal", "time_s": 754.2, "team": "home", "...": "..." } ]
+}
+```
+
+## `GET /drive/{file_id}/video`
+
+Streams a Google Drive video shared as "Anyone with the link" to the browser's player, passing
+`Range` through for seeking. Returns 502 with a readable `detail` when Drive refuses (quota
+exceeded, not shared). Optional `GOOGLE_API_KEY` (backend env) uses the Drive API instead.
+
 ## `POST /games/{game_id}/events`
 
 Create an event. The body is an `EventCreate`:
