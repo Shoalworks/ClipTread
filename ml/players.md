@@ -119,12 +119,26 @@ centre move as far as the size change alone can explain (the last two rows).
 The swimmer at 57-58 s of the 60 s clip who had three IDs keeps one; of 24
 spots where it and greedy disagree, it was right in about 18, unclear in 4 and
 swapped in 2. On a game B clip (not used for tuning) it is about level with greedy
-(48 vs 49 tracks; without the slack it splits into 75), so greedy stays the
-default. Most swaps left are wrestling pairs; measuring them needs a short clip
+(48 vs 49 tracks; without the slack it splits into 75). Scored against
+David's labelled cap crops (`trackscore`) on 6 clips from 3 games that no
+setting was tuned on, it beats greedy: 169 vs 194 tracks, 31 vs 37 of the
+labelled tracks holding both colours, purity 94.6% vs 93.1%. So `hungarian`
+is the default again. Most swaps left are wrestling pairs; measuring them needs a short clip
 with hand-labelled IDs. Measuring at the head instead of the box centre
 didn't help; a wider gate also worked (13 and 22 tracks) but made more jumps
 between boxes that don't overlap. The appearance weight made almost no
 difference.
+
+## Trading swapped IDs back (`untangle.py`, optional)
+
+`--untangle` runs after tracking and joining. For every encounter of two tracks it
+compares the cap colour votes (and head histogram, as a veto) in up to 3 s before
+and after, using only boxes no other box covers, and trades the two tails when
+that fits better for both. Traded times are in `traded_at_s`. It can't fix swaps
+between two swimmers of one team, or swaps among three. Thresholds were set on
+game A 25:00, A 20:00 and B 10:00. On the 6 unseen clips, with `trackscore`:
+hungarian 31 -> 29 tracks holding both colours (4 trades, all in one clip),
+greedy 37 -> 38 (8 trades). A small gain, so it stays off by default.
 
 ## Learned cap colour (optional)
 

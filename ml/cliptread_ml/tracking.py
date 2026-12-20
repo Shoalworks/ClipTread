@@ -7,7 +7,7 @@ A small ByteTrack-style tracker, written out so it is easy to read and tune:
    track (centre and velocity; box size is smoothed apart, because it jumps
    when the detector switches between head and body), so a swimmer hidden
    while crossing another keeps moving on their own path.
-2. Match confident detections to tracks. `matcher="hungarian"` solves the
+2. Match confident detections to tracks. `matcher="hungarian"` (default) solves the
    whole frame at once, with a cost from the distance to the
    predicted centre in the filter's own uncertainty, box overlap, cap colour
    and an optional appearance vector; pairs too far from the prediction are
@@ -15,10 +15,9 @@ A small ByteTrack-style tracker, written out so it is easy to read and tune:
    swimmer's track waits instead of taking a neighbour's box. When two tracks'
    predictions overlap, the filter trusts the (possibly merged) box less, so
    each keeps more of its own path, and the appearance average is not updated.
-   `matcher="greedy"` (default) is the first version: best overlap first, or
-   close centres for the box size when boxes don't overlap. On game A film the
-   hungarian matcher gave one swimmer several IDs (24 vs 16 tracks in 30 s), so
-   greedy stays the default until that is fixed.
+   `matcher="greedy"` is the first version: best overlap first, or
+   close centres for the box size when boxes don't overlap. It is kept for A/B
+   runs.
 3. Match the leftover low-confidence detections (a half-hidden swimmer) to
    the leftover tracks.
 4. New confident detections start tracks; tracks unseen for `max_misses`
@@ -63,7 +62,7 @@ class TrackParams:
     # "hungarian": Kalman prediction plus one joint assignment per frame (default);
     # "greedy": the first version, for A/B comparisons. The settings below are
     # for the hungarian matcher only. Distances are in the track's box heights.
-    matcher: str = "greedy"  # hungarian split swimmers into more IDs on real film
+    matcher: str = "hungarian"  # beat greedy on 6 unseen clips once size_slack was added
     pos_noise: float = 0.2  # detector's centre error, sd in box heights
     accel_noise: float = 0.05  # how fast a swimmer changes velocity, box heights per frame^2
     gate: float = 3.5  # furthest match from the prediction, in sd of the filter
@@ -96,6 +95,7 @@ class Track:
     observations: list[tuple[int, Box]] = field(default_factory=list)
     votes: dict[str, int] = field(default_factory=dict)
     labels: list[str | None] = field(default_factory=list)  # one per observation
+    features: list[np.ndarray | None] = field(default_factory=list)  # one per observation
     joins: list[int] = field(default_factory=list)  # frames where stitch_tracks joined pieces
     # hungarian matcher only: Kalman state [cx, cy, vx, vy], its covariance, the
     # smoothed box size [w, h] and the running appearance vector
@@ -426,6 +426,7 @@ class Tracker:
         t.box, t.score, t.misses = new, b.score, 0
         t.observations.append((frame_idx, b))
         t.labels.append(label)
+        t.features.append(feature)
 
     def all_tracks(self) -> list[Track]:
         return sorted(self.finished + self.active, key=lambda t: t.id)
@@ -513,6 +514,7 @@ def stitch_tracks(
             observations=list(t.observations),
             votes=dict(t.votes),
             labels=list(t.labels),
+            features=list(t.features),
         )
         cur = t.id
         while cur in nxt:
@@ -521,6 +523,7 @@ def stitch_tracks(
             merged.joins.append(nxt_t.observations[0][0])
             merged.observations += nxt_t.observations
             merged.labels += nxt_t.labels
+            merged.features += nxt_t.features
             for k, v in nxt_t.votes.items():
                 merged.votes[k] = merged.votes.get(k, 0) + v
             merged.box, merged.score = nxt_t.box, nxt_t.score

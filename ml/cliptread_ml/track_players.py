@@ -29,6 +29,7 @@ from .goals import GoalSetup, load_goals
 from .motion import CameraMotion
 from .swimmers import PersonDetector, find_swimmers
 from .tracking import MATCHERS, StitchParams, Tracker, TrackParams, appearance, stitch_tracks
+from .untangle import UntangleParams, untangle
 
 # High school rule: the home team wears dark caps, the away team white-based caps.
 # Both games so far are red (home) against white (away). Override with --team.
@@ -53,6 +54,8 @@ class PlayerTrack:
     box_votes: list[str | None] = field(default_factory=list)
     # times where two pieces of track were joined after tracking; check these first
     joined_at_s: list[float] = field(default_factory=list)
+    # times where `untangle` traded this track's tail with another's; check these too
+    traded_at_s: list[float] = field(default_factory=list)
     # "goalie" when the track stays in front of one goal (needs --goals); team is then that
     # goal's defender, not the cap colour's team (goalie caps read red for both teams)
     role: str | None = None
@@ -102,12 +105,15 @@ def track_video(
     cap_model: CapModel | None = None,
     goals: GoalSetup | None = None,
     goalie_params: GoalieParams | None = None,
+    untangle_params: UntangleParams | None = None,
 ) -> PlayersFile:
     """Detect, track and name the cap colour of every swimmer in `video`.
 
     With `cap_model`, each frame's cap colour comes from the learned classifier
     (`capclf`) instead of the HSV rule in `caps.cap_vote`, and votes count once each.
     With `goals`, a track that stays in front of one goal is its goalie (`goalies.py`).
+    With `untangle_params`, IDs that look swapped after two swimmers met are traded back
+    (`untangle.py`).
     """
     teams = teams or DEFAULT_TEAMS
     colours = tuple(teams) or COLOURS
@@ -119,7 +125,9 @@ def track_video(
             raise ValueError(f"cap model knows {cap_model.classes}, not {sorted(unknown)}")
         weights = {}
     tracker = Tracker(params)
-    use_appearance = tracker.params.matcher == "hungarian" and tracker.params.appearance_weight > 0
+    use_appearance = untangle_params is not None or (
+        tracker.params.matcher == "hungarian" and tracker.params.appearance_weight > 0
+    )
     motion = CameraMotion()
     times: dict[int, float] = {}
     to_ref: dict[int, np.ndarray] = {}  # frame pixels -> first sampled frame's pixels
@@ -150,6 +158,14 @@ def track_video(
 
     tracks = [t for t in tracker.all_tracks() if len(t.observations) >= 2]
     tracks = stitch_tracks(tracks, to_ref, tracker.params, stitch)
+    traded: dict[int, list[float]] = {}
+    if untangle_params is not None:
+        # the first sampled frame at or after the cut
+        for e in untangle([t for t in tracks if len(t.observations) >= min_seen], untangle_params):
+            if e.cut is not None:
+                at = min((t for i, t in times.items() if i >= e.cut), default=times[e.end])
+                for tid in (e.a, e.b):
+                    traded.setdefault(tid, []).append(round(at, 3))
     out = []
     tracks = sorted(tracks, key=lambda t: t.observations[0][0])
     for tr in tracks:
@@ -171,6 +187,7 @@ def track_video(
                 ],
                 box_votes=list(tr.labels),
                 joined_at_s=[round(times[i], 3) for i in tr.joins],
+                traded_at_s=traded.get(tr.id, []),
             )
         )
     if goal_frames and goals:
@@ -260,15 +277,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--matcher",
         choices=MATCHERS,
-        default="greedy",
-        help="track matching: greedy (first version, default) or hungarian (Kalman + joint "
-        "assignment; splits swimmers into more IDs on real film, see players.md)",
+        default="hungarian",
+        help="track matching: hungarian (Kalman + joint assignment, default) or greedy (first "
+        "version, for A/B)",
     )
     ap.add_argument(
         "--appearance-weight",
         type=float,
         default=TrackParams.appearance_weight,
         help="weight of the head-region colour histogram in matching (hungarian only; 0 = off)",
+    )
+    ap.add_argument(
+        "--untangle",
+        action="store_true",
+        help="after tracking, trade IDs back where two swimmers met and their cap colours "
+        "fit better the other way round (see untangle.py; off by default)",
     )
     args = ap.parse_args(argv)
     params = TrackParams(matcher=args.matcher, appearance_weight=args.appearance_weight)
@@ -291,6 +314,7 @@ def main(argv: list[str] | None = None) -> int:
         log=True,
         cap_model=cap_model,
         goals=goals,
+        untangle_params=UntangleParams() if args.untangle else None,
     )
     out = args.out or str(Path(args.video).with_suffix(".players.json"))
     result.save(out)
