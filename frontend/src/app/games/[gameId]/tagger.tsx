@@ -373,7 +373,14 @@ export function Tagger({ gameId }: { gameId: string }) {
               url={driveStreamUrl(source.fileId)}
               onReady={handlePlayerReady}
               onTime={setCurrentTime}
-              onError={handlePlayerError}
+              onError={(message) => {
+                // Replace the player with the error, and ask the backend for Drive's reason.
+                const fileId = source.fileId;
+                setDriveCheck({ fileId, error: message });
+                void checkDriveVideo(fileId).then((reason) => {
+                  if (reason) setDriveCheck({ fileId, error: reason });
+                });
+              }}
               loadErrorMessage={DRIVE_LOAD_ERROR}
             />
           )}

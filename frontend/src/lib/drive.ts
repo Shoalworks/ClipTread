@@ -33,14 +33,15 @@ export function driveStreamUrl(fileId: string): string {
 }
 
 /**
- * Ask the backend for the first bytes of the video. Returns null if Drive will serve it, or a
- * message saying why not (quota exceeded, not shared, backend down), so the page can show it
- * instead of a player that spins forever.
+ * Start the same request the player makes (Range bytes=0-) and read only the status, since
+ * Drive can serve a tiny range of a quota-blocked file yet refuse the full one. Returns null if
+ * Drive will serve it, or a message saying why not (quota exceeded, not shared, backend down),
+ * so the page can show it instead of a player that spins forever.
  */
 export async function checkDriveVideo(fileId: string): Promise<string | null> {
   let res: Response;
   try {
-    res = await fetch(driveStreamUrl(fileId), { headers: { Range: "bytes=0-1" } });
+    res = await fetch(driveStreamUrl(fileId), { headers: { Range: "bytes=0-" } });
   } catch {
     return `Backend not reachable at ${API_URL}. Start it to play Google Drive videos.`;
   }
