@@ -23,6 +23,7 @@ import {
 } from "@/lib/events";
 import { checkDriveVideo, driveStreamUrl, parseDriveId } from "@/lib/drive";
 import { parseYouTubeId } from "@/lib/youtube";
+import { AnswerKeyExport } from "./answer-key-export";
 import { EventList } from "./event-list";
 import { FilePlayer } from "./file-player";
 import { EVENT_KEYS, EVENT_LABELS, describeEvent, formatTime } from "./format";
@@ -525,6 +526,7 @@ export function Tagger({ gameId }: { gameId: string }) {
           <EventList events={events} activeId={activeId} onSeek={jumpToEvent} onDelete={(e) => void remove(e)} />
         )}
       </section>
+      <AnswerKeyExport gameId={gameId} currentTime={source ? currentTime : null} />
     </main>
   );
 }

@@ -74,6 +74,22 @@ by default (set `CLIPTREAD_DB_PATH` to change it). `data/` is git-ignored, so
 your tags stay on your machine. The video file stays wherever it is on your
 disk. API details are in [`docs/api.md`](docs/api.md).
 
+## Answer keys for scoring the AI
+
+A game you tag completely, that the AI never trained on, is the answer key for measuring it.
+At the bottom of the tagging page, **Export answer key** saves your tags as
+`<game-id>.labels.json`, in the same format as `ml/examples/labels/`. Set **Tagged from / to**
+to the part you tagged completely; tags and detections outside it are ignored.
+
+```bash
+cd ml && uv run python -m cliptread_ml score data/game.events.json path/to/game.labels.json -v --offset 0
+```
+
+`--offset 0` when the detector ran on the same full video you tagged (the default assumes the
+detections start at `clip_start_s`). Each person's tags live only in their own
+`backend/data/cliptread.db`, so share the exported file. Tag each game with the same rules (for
+example, press S when the ball leaves the hand) and keep answer-key games out of training.
+
 ## Game stats
 
 Once a game is tagged, ClipTread turns the tags into a box score: team totals

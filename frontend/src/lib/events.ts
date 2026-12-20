@@ -56,3 +56,27 @@ export function createEvent(gameId: string, body: EventCreate): Promise<GameEven
 export function deleteEvent(gameId: string, eventId: string): Promise<void> {
   return request(`${gamePath(gameId)}/${encodeURIComponent(eventId)}`, { method: "DELETE" });
 }
+
+/** A person's tags for part of a game, in the label format `cliptread_ml score` reads. */
+export interface AnswerKey {
+  game_id: string;
+  description: string;
+  clip_start_s: number;
+  clip_end_s: number;
+  ambiguous_s: number[];
+  events: GameEvent[];
+}
+
+export function getAnswerKey(
+  gameId: string,
+  clipStartS: number,
+  clipEndS: number,
+  description: string,
+): Promise<AnswerKey> {
+  const params = new URLSearchParams({
+    clip_start_s: String(clipStartS),
+    clip_end_s: String(clipEndS),
+    description,
+  });
+  return request(`/games/${encodeURIComponent(gameId)}/answer-key?${params}`);
+}
