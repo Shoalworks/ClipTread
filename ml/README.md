@@ -26,6 +26,9 @@ cd ml
 uv run pytest
 ```
 
+Other guides: [players.md](players.md) (swimmer tracking and teams),
+[possession.md](possession.md) (possession, turnovers, counterattacks, exclusion plan).
+
 ## Shot detection (first version)
 
 Rule-based shot candidates from a ball track, written as events that follow

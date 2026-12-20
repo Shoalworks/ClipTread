@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from cliptread_ml.evaluate import Labels, load_labels, score_shots
+from cliptread_ml.evaluate import Labels, load_labels, score_shots, score_type
 from cliptread_ml.events import Event
 
 EXAMPLES = Path(__file__).parent.parent / "examples" / "labels"
@@ -38,3 +38,10 @@ def test_example_labels_load():
         assert labels.events
         assert all(labels.start_s <= e.time_s <= labels.end_s for e in labels.events)
         assert json.loads(path.read_text())["game_id"] == labels.events[0].game_id
+
+
+def test_score_type_counts_only_that_type():
+    labels = Labels([ev(100, "away", "turnover"), ev(150, typ="shot")], 0, 300)
+    proposed = [ev(102, "away", "turnover"), ev(150, typ="turnover"), ev(150)]
+    s = score_type(proposed, labels, "turnover", tolerance=3.0, offset=0)
+    assert (s.tp, s.fp, s.fn) == (1, 1, 0)
