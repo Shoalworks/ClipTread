@@ -28,7 +28,12 @@ export function FilePlayer({ url, onReady, onTime, onError, loadErrorMessage }: 
         video.currentTime = s;
       },
       play: () => {
-        video.play().catch(() => onError("Could not play the video."));
+        video.play().catch((err: unknown) => {
+          // A pause() before play() resolves (e.g. Space pressed twice while loading) rejects
+          // with AbortError. That's not a problem with the video, so ignore it.
+          if (err instanceof DOMException && err.name === "AbortError") return;
+          onError("Could not play the video.");
+        });
       },
       pause: () => video.pause(),
     });
