@@ -165,3 +165,22 @@ def test_swapcheck_cli(tmp_path, capsys):
     assert "old.players.json" in text and "tracks 1 and 2" in text
     rows = json.loads(out.read_text(encoding="utf-8"))
     assert [r["either_swap"] for r in rows] == [1, 0]
+
+
+def head_body_jumps(params: TrackParams) -> list[Track]:
+    """One swimmer heading right whose box switches between just the head (30 px)
+    and the whole stretched-out body (130 px behind the head) every few frames."""
+    tracker = Tracker(params)
+    for f in range(20):
+        head = 200 + 4 * f
+        x1 = head - 100 if (f // 3) % 2 else head
+        tracker.update(f, [Box(x1, 100, head + 30, 130, 0.9)])
+    return tracker.all_tracks()
+
+
+def test_box_switching_between_head_and_body_keeps_one_id():
+    assert len(head_body_jumps(TrackParams(matcher="hungarian"))) == 1
+
+
+def test_without_size_slack_the_box_jump_splits_the_swimmer():
+    assert len(head_body_jumps(TrackParams(matcher="hungarian", size_slack=0.0))) > 1

@@ -106,12 +106,21 @@ again:
 | 30 s | hungarian | 24 | 7 | 17 | 0 |
 | 60 s | greedy | 30 | 4 | 30 | 3 |
 | 60 s | hungarian | 48 | 15 | 39 | 0 |
+| 30 s | hungarian + size slack | 14 | 1 | 17 | 1 |
+| 60 s | hungarian + size slack | 25 | 3 | 29 | 0 |
 
 In about 17 of 20 places checked by eye where a hungarian track ended and the
-greedy one carried on, it was the same swimmer getting a new ID. Likely cause,
-untested: the detector's box jumps between a swimmer's head and their whole
-stretched-out body, which moves the box centre past the Kalman gate. The
-appearance weight made almost no difference.
+greedy one carried on, it was the same swimmer getting a new ID. The cause: the
+detector's box jumps between a swimmer's head and their whole stretched-out
+body, which moves the box centre past the Kalman gate. `size_slack` lets the
+centre move as far as the size change alone can explain (the last two rows).
+The swimmer at 57-58 s of the 60 s clip who had three IDs keeps one; of 24
+spots where it and greedy disagree, it was right in about 18, unclear in 4 and
+swapped in 2. Tuned on these two clips only, so greedy stays the default until
+it is checked on another game. Measuring at the head instead of the box centre
+didn't help; a wider gate also worked (13 and 22 tracks) but made more jumps
+between boxes that don't overlap. The appearance weight made almost no
+difference.
 
 ## Learned cap colour (optional)
 

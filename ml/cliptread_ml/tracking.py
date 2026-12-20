@@ -77,6 +77,9 @@ class TrackParams:
     unmatched_cost: float = 1.0
     appearance_weight: float = 0.5  # cost of opposite appearance vectors
     appearance_keep: float = 0.9  # running average of a track's appearance
+    # when the detector's box switches between a swimmer's head and whole body,
+    # the centre moves by up to half the size change; allow this share of that
+    size_slack: float = 1.0
 
     def __post_init__(self) -> None:
         if self.matcher not in MATCHERS:
@@ -209,10 +212,17 @@ def _predict(t: Track, camera: np.ndarray | None, p: TrackParams) -> None:
     t.velocity = np.concatenate([t.state[2:], t.state[2:]])
 
 
-def _innovation(t: Track, centre: np.ndarray, p: TrackParams) -> tuple[np.ndarray, np.ndarray]:
+def _size_slack(t: Track, box: np.ndarray, p: TrackParams) -> np.ndarray:
+    """How far (x, y) the centre can move from a box size change alone."""
+    assert t.size is not None
+    return p.size_slack * np.abs(box[2:] - box[:2] - t.size) / 2
+
+
+def _innovation(t: Track, box: np.ndarray, p: TrackParams) -> tuple[np.ndarray, np.ndarray]:
     assert t.state is not None and t.cov is not None and t.size is not None
     r = (p.pos_noise * t.size[1]) ** 2 * (p.crowd_noise if t.crowded else 1)
-    return centre - t.state[:2], t.cov[:2, :2] + r * np.eye(2)
+    noise = r * np.eye(2) + np.diag(_size_slack(t, box, p) ** 2)
+    return (box[:2] + box[2:]) / 2 - t.state[:2], t.cov[:2, :2] + noise
 
 
 def _correct(t: Track, box: np.ndarray, p: TrackParams) -> None:
@@ -220,7 +230,7 @@ def _correct(t: Track, box: np.ndarray, p: TrackParams) -> None:
         _init_filter(t, box, p)
         return
     assert t.cov is not None and t.size is not None
-    y, s = _innovation(t, (box[:2] + box[2:]) / 2, p)
+    y, s = _innovation(t, box, p)
     gain = t.cov[:, :2] @ np.linalg.inv(s)
     t.state = t.state + gain @ y
     t.cov = (np.eye(4) - gain @ np.eye(2, 4)) @ t.cov
@@ -246,10 +256,10 @@ def pair_cost(
 ) -> float | None:
     """Cost of giving box `b` to track `t` (after `_predict`); None when gated out."""
     assert t.size is not None
-    centre = (b[:2] + b[2:]) / 2
-    y, s = _innovation(t, centre, p)
+    y, s = _innovation(t, b, p)
     m2 = float(y @ np.linalg.solve(s, y))
-    if m2 > p.gate**2 or float(np.linalg.norm(y)) > p.max_dist * t.size[1]:
+    moved = np.maximum(np.abs(y) - _size_slack(t, b, p), 0.0)
+    if m2 > p.gate**2 or float(np.linalg.norm(moved)) > p.max_dist * t.size[1]:
         return None
     c = p.dist_weight * m2 / p.gate**2 + 1.0 - iou(t.box, b)
     settled = t.settled_label(p)
