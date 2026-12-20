@@ -67,9 +67,9 @@ hand-labelled IDs there are two ways to measure it:
 
 ```bash
 uv run python -m cliptread_ml.swapsim                    # synthetic table below
-uv run python -m cliptread_ml.track_players data/clip.mp4 --matcher greedy \
-    --out data/clip.greedy.players.json
 uv run python -m cliptread_ml.track_players data/clip.mp4 \
+    --out data/clip.greedy.players.json
+uv run python -m cliptread_ml.track_players data/clip.mp4 --matcher hungarian \
     --out data/clip.hungarian.players.json --overlay data/clip.hungarian.mp4
 uv run python -m cliptread_ml.swapcheck data/clip.greedy.players.json \
     data/clip.hungarian.players.json --list
@@ -97,8 +97,34 @@ real HSV histograms, so the default stays at 0.5; `--appearance-weight 0`
 turns it off. On the same synthetic runs `swapcheck` ranks the trackers the
 same way (head_sw 29 vs 1, ended 37 vs 3), but it finds only about one in
 five true swaps, mostly those at wide crossing angles: use it to compare runs,
-not as a swap count. Not yet run on film: compare both matchers on the 30 s
-and 60 s clips and check the listed crossings by eye.
+not as a swap count. On film (game A, 2026-12-20) the result reversed, so `greedy` is the default
+again:
+
+| Clip | Matcher | Tracks | Under 5 s | Colour flips | Ended at a crossing |
+| --- | --- | --- | --- | --- | --- |
+| 30 s | greedy | 16 | 2 | 21 | 1 |
+| 30 s | hungarian | 24 | 7 | 17 | 0 |
+| 60 s | greedy | 30 | 4 | 30 | 3 |
+| 60 s | hungarian | 48 | 15 | 39 | 0 |
+| 30 s | hungarian + size slack | 14 | 1 | 17 | 1 |
+| 60 s | hungarian + size slack | 25 | 3 | 29 | 0 |
+| game B 90 s | greedy | 49 | 9 | 48 | 4 |
+| game B 90 s | hungarian + size slack | 48 | 11 | 46 | 1 |
+
+In about 17 of 20 places checked by eye where a hungarian track ended and the
+greedy one carried on, it was the same swimmer getting a new ID. The cause: the
+detector's box jumps between a swimmer's head and their whole stretched-out
+body, which moves the box centre past the Kalman gate. `size_slack` lets the
+centre move as far as the size change alone can explain (the last two rows).
+The swimmer at 57-58 s of the 60 s clip who had three IDs keeps one; of 24
+spots where it and greedy disagree, it was right in about 18, unclear in 4 and
+swapped in 2. On a game B clip (not used for tuning) it is about level with greedy
+(48 vs 49 tracks; without the slack it splits into 75), so greedy stays the
+default. Most swaps left are wrestling pairs; measuring them needs a short clip
+with hand-labelled IDs. Measuring at the head instead of the box centre
+didn't help; a wider gate also worked (13 and 22 tracks) but made more jumps
+between boxes that don't overlap. The appearance weight made almost no
+difference.
 
 ## Learned cap colour (optional)
 
@@ -171,13 +197,17 @@ uv run python -m cliptread_ml.track_players data/clip.mp4 --team red=home --team
   centres are mapped there; unmatched frames count as "not near".
 - A goalie: box centre within 0.05 frame widths of the goal box (about 1.5 m when
   the whole pool is in view) for at least 70% of the track's boxes and at least
-  8 s. One goalie per goal at a time: the closest track (median distance) wins,
+  4 s. One goalie per goal at a time: the closest track (median distance) wins,
   so a hole set 2 m out loses to the goalie in the mouth; overlaps under 1 s are
   allowed so a goalie whose ID breaks keeps both pieces.
 - Output: `role: "goalie"`, `goal` and the defending `team`; `cap_colour` keeps
   what the cap read. The overlay draws goalies with a yellow outer box and
   `ID GK team`.
-- Not yet checked on game film; thresholds are guesses from pool geometry.
+- On film (game A 30 s and 60 s, game B 90 s): 8 s named 3 goalie stints, all
+  right; 4 s names 4, all right, and no hole set or field player. 30% instead
+  of 70% would catch the home goalie at game A 20:00 too, but on game B it named
+  a field defender (20 s near the goal, 39% of the track) once the real
+  goalie's track was removed, so 70% stays.
 
 ## Known gaps and guesses
 

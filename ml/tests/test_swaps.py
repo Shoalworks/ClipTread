@@ -23,8 +23,10 @@ def scores() -> dict[str, Score]:
     cache = {s: make_scene(s) for s in seeds}
     return {
         "greedy": benchmark(TrackParams(matcher="greedy"), seeds, scenes=cache.__getitem__),
-        "hungarian": benchmark(TrackParams(), seeds, appearance=False, scenes=cache.__getitem__),
-        "appearance": benchmark(TrackParams(), seeds, scenes=cache.__getitem__),
+        "hungarian": benchmark(
+            TrackParams(matcher="hungarian"), seeds, appearance=False, scenes=cache.__getitem__
+        ),
+        "appearance": benchmark(TrackParams(matcher="hungarian"), seeds, scenes=cache.__getitem__),
     }
 
 
@@ -72,7 +74,7 @@ def head_on(tracker: Tracker, hide: range) -> list[Track]:
 
 
 def test_kalman_carries_each_swimmer_through_a_crossing():
-    tracks = head_on(Tracker(), range(10, 14))
+    tracks = head_on(Tracker(TrackParams(matcher="hungarian")), range(10, 14))
     assert len(tracks) == 2
     for t in tracks:
         xs = [b.x1 for f, b in t.observations if f not in range(10, 14)]
@@ -136,7 +138,7 @@ def test_swapcheck_flags_an_exchange_but_not_a_clean_crossing():
 
 def test_swapcheck_ranks_trackers_like_the_truth():
     old = check(players_json(benchmark_tracks(TrackParams(matcher="greedy"))))
-    new = check(players_json(benchmark_tracks(TrackParams())))
+    new = check(players_json(benchmark_tracks(TrackParams(matcher="hungarian"))))
     assert new.heading_swaps + new.ended_at_crossing < old.heading_swaps + old.ended_at_crossing
 
 
@@ -163,3 +165,22 @@ def test_swapcheck_cli(tmp_path, capsys):
     assert "old.players.json" in text and "tracks 1 and 2" in text
     rows = json.loads(out.read_text(encoding="utf-8"))
     assert [r["either_swap"] for r in rows] == [1, 0]
+
+
+def head_body_jumps(params: TrackParams) -> list[Track]:
+    """One swimmer heading right whose box switches between just the head (30 px)
+    and the whole stretched-out body (130 px behind the head) every few frames."""
+    tracker = Tracker(params)
+    for f in range(20):
+        head = 200 + 4 * f
+        x1 = head - 100 if (f // 3) % 2 else head
+        tracker.update(f, [Box(x1, 100, head + 30, 130, 0.9)])
+    return tracker.all_tracks()
+
+
+def test_box_switching_between_head_and_body_keeps_one_id():
+    assert len(head_body_jumps(TrackParams(matcher="hungarian"))) == 1
+
+
+def test_without_size_slack_the_box_jump_splits_the_swimmer():
+    assert len(head_body_jumps(TrackParams(matcher="hungarian", size_slack=0.0))) > 1

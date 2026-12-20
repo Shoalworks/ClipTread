@@ -51,7 +51,7 @@ def test_swimmer_passing_through_goal_area_is_not_a_goalie():
 
 
 def test_short_track_at_goal_is_not_a_goalie():
-    p = path(4, lambda t: (120.0, 520.0), TIMES[:40])  # 4 s
+    p = path(4, lambda t: (120.0, 520.0), TIMES[:20])  # 2 s
     assert find_goalies([p], SETUP, FW) == {}
 
 

@@ -41,7 +41,7 @@ class GoalieParams:
     # out, while the 2 m line (hole set) is near the edge.
     radius: float = 0.05
     min_share: float = 0.7  # of the track's sampled boxes near the goal
-    min_near_s: float = 8.0  # seconds near the goal, so a swim past the goal doesn't count
+    min_near_s: float = 4.0  # seconds near the goal; 8 s missed real goalie stints on film
     overlap_s: float = 1.0  # two goalies of one goal may overlap this long (an ID handing over)
 
 
