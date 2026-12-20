@@ -28,7 +28,7 @@ from .goalies import GoalFrames, GoalieParams, find_goalies, scale_goals
 from .goals import GoalSetup, load_goals
 from .motion import CameraMotion
 from .swimmers import PersonDetector, find_swimmers
-from .tracking import StitchParams, Tracker, TrackParams, stitch_tracks
+from .tracking import MATCHERS, StitchParams, Tracker, TrackParams, appearance, stitch_tracks
 
 # High school rule: the home team wears dark caps, the away team white-based caps.
 # Both games so far are red (home) against white (away). Override with --team.
@@ -119,6 +119,7 @@ def track_video(
             raise ValueError(f"cap model knows {cap_model.classes}, not {sorted(unknown)}")
         weights = {}
     tracker = Tracker(params)
+    use_appearance = tracker.params.matcher == "hungarian" and tracker.params.appearance_weight > 0
     motion = CameraMotion()
     times: dict[int, float] = {}
     to_ref: dict[int, np.ndarray] = {}  # frame pixels -> first sampled frame's pixels
@@ -140,7 +141,8 @@ def track_video(
             votes = [cap_model.vote(frame, b) for b in boxes]
         else:
             votes = [cap_vote(frame, b, colours) for b in boxes]
-        tracker.update(idx, boxes, cam, votes)
+        feats = [appearance(frame, b) for b in boxes] if use_appearance else None
+        tracker.update(idx, boxes, cam, votes, feats)
         if log and n % 50 == 0:
             print(
                 f"  {t:7.1f}s  {len(boxes)} swimmers, {len(tracker.active)} tracks", file=sys.stderr
@@ -255,7 +257,21 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         help="width of the video the goal boxes were drawn on, if not this one (e.g. 960)",
     )
+    ap.add_argument(
+        "--matcher",
+        choices=MATCHERS,
+        default="hungarian",
+        help="track matching: hungarian (Kalman + joint assignment, default) or greedy (first "
+        "version, for A/B)",
+    )
+    ap.add_argument(
+        "--appearance-weight",
+        type=float,
+        default=TrackParams.appearance_weight,
+        help="weight of the head-region colour histogram in matching (hungarian only; 0 = off)",
+    )
     args = ap.parse_args(argv)
+    params = TrackParams(matcher=args.matcher, appearance_weight=args.appearance_weight)
     cap_model = CapModel.load(args.cap_model) if args.cap_model else None
     goals = load_goals(args.goals) if args.goals else None
     if goals and args.goals_width:
@@ -270,6 +286,7 @@ def main(argv: list[str] | None = None) -> int:
         detector,
         every=args.every,
         teams=dict(args.team),
+        params=params,
         overlay=args.overlay,
         log=True,
         cap_model=cap_model,

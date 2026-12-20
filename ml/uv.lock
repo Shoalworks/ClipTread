@@ -202,6 +202,7 @@ source = { editable = "." }
 dependencies = [
     { name = "numpy" },
     { name = "opencv-python-headless" },
+    { name = "scipy" },
 ]
 
 [package.optional-dependencies]
@@ -223,6 +224,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.26" },
     { name = "opencv-python-headless", specifier = ">=4.9" },
     { name = "rfdetr", marker = "extra == 'players'", specifier = ">=1.9" },
+    { name = "scipy", specifier = ">=1.13" },
     { name = "ultralytics", marker = "extra == 'yolo'", specifier = ">=8.3" },
 ]
 provides-extras = ["players", "yolo"]
