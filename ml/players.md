@@ -181,6 +181,68 @@ one tie, the rule 4 of 7. So `track_players` now keeps each box's vote
 (`box_votes`), and `assign.py` takes the shooter's colour from the votes
 around the release (`colour_window`).
 
+### More labels: three games at 1080p
+
+Two more labelling rounds by the coach: 647 crops from game B (three 60-90 s
+clips) and game C (two 60 s clips), then 216 from two new game A clips, all
+cut from the 1080p source. In all, 1,201 crops (587 red, 559 white, 55 unsure).
+Train on two games and test on the third:
+
+| Test game | Method | Red P / R / F1 | White P / R / F1 | Right | No vote |
+| --- | --- | --- | --- | --- | --- |
+| A (401 crops) | colour rule | 0.92 / 0.70 / 0.80 | 0.84 / 0.54 / 0.66 | 62% | 30% |
+| A | classifier | 0.89 / 0.74 / 0.81 | 0.84 / 0.86 / 0.85 | 80% | 8% |
+| A | classifier, always votes | 0.89 / 0.80 / 0.84 | 0.81 / 0.89 / 0.85 | 84% | 0% |
+| B (541 crops) | colour rule | 0.96 / 0.39 / 0.56 | 0.63 / 0.70 / 0.66 | 54% | 25% |
+| B | classifier | 0.96 / 0.71 / 0.81 | 0.83 / 0.85 / 0.84 | 78% | 12% |
+| B | classifier, always votes | 0.90 / 0.78 / 0.83 | 0.80 / 0.91 / 0.85 | 84% | 0% |
+| C (204 crops) | colour rule | 0.98 / 0.57 / 0.73 | 0.67 / 0.91 / 0.77 | 73% | 6% |
+| C | classifier | 0.87 / 0.83 / 0.85 | 0.93 / 0.58 / 0.72 | 72% | 20% |
+| C | classifier, always votes | 0.80 / 0.93 / 0.86 | 0.90 / 0.74 / 0.81 | 84% | 0% |
+
+Adding games helps more than adding crops of one game: the game B clips at
+1080p scored 74% (always votes) with a model trained on game A alone and 81%
+with game A plus game C.
+
+How a track adds up its frame votes barely matters. On the 222 tracks whose
+labelled crops all agree, the current rule (majority of confident frames) gets
+93% right with a model that never saw that game; mean probability, mean
+log-odds, only very confident frames, weighting by box size and the median all
+land between 92% and 93%. What remains is ID swaps: a quarter of the labelled
+tracks hold crops of both colours.
+
+## Scoring trackers on real film (`trackscore.py`)
+
+The labelled crops double as a test of the tracker. Each one says which cap one
+swimmer wore at one moment, so any tracker's output for that clip can be
+matched to them by box overlap at the same time (IoU >= 0.5), even though the
+crops came from another run. Per clip it reports the tracks that hold labels of
+both colours (swaps), the share of labels that agree with their track's
+majority (purity), and the share that match the track's `cap_colour` (what a
+stats page would get right).
+
+```bash
+uv run python -m cliptread_ml.trackscore data/capset cap-labels.json \
+    data/a08.players.json:a08 data/b18.players.json:b18
+```
+
+Greedy against Hungarian matching, with #28's box-jump fix, the same cap
+model and the optional untangle pass from #29, on eight clips from three games
+(game A 8:00, 25:00, 32:00; game B 10:00, 18:00, 30:00; game C 8:00, 25:00),
+about 890 labelled moments:
+
+| Matcher | Tracks | Tracks with both colours | Purity | Colour right |
+| --- | --- | --- | --- | --- |
+| greedy | 255 | 52 of 222 | 92.6% | 88.3% |
+| hungarian | 230 | 44 of 204 | 93.6% | 89.1% |
+| hungarian + untangle | 230 | 40 of 204 | 94.2% | 90.2% |
+
+On the six clips untangle was not tuned on, hungarian has 169 tracks against
+greedy's 194 and 31 against 37 tracks with both colours; untangle trades 4 IDs
+there (all on game C 8:00) and lowers that to 29. Untangle on greedy traded 8
+IDs on the same clips without changing the count. Before #28, hungarian made a
+third more tracks than greedy, which is why greedy became the default again.
+
 ## Goalies (`goalies.py`, optional)
 
 A track that stays in front of one goal is that goal's goalie, and its team is
