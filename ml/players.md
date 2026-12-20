@@ -67,9 +67,9 @@ hand-labelled IDs there are two ways to measure it:
 
 ```bash
 uv run python -m cliptread_ml.swapsim                    # synthetic table below
-uv run python -m cliptread_ml.track_players data/clip.mp4 --matcher greedy \
-    --out data/clip.greedy.players.json
 uv run python -m cliptread_ml.track_players data/clip.mp4 \
+    --out data/clip.greedy.players.json
+uv run python -m cliptread_ml.track_players data/clip.mp4 --matcher hungarian \
     --out data/clip.hungarian.players.json --overlay data/clip.hungarian.mp4
 uv run python -m cliptread_ml.swapcheck data/clip.greedy.players.json \
     data/clip.hungarian.players.json --list
@@ -97,8 +97,21 @@ real HSV histograms, so the default stays at 0.5; `--appearance-weight 0`
 turns it off. On the same synthetic runs `swapcheck` ranks the trackers the
 same way (head_sw 29 vs 1, ended 37 vs 3), but it finds only about one in
 five true swaps, mostly those at wide crossing angles: use it to compare runs,
-not as a swap count. Not yet run on film: compare both matchers on the 30 s
-and 60 s clips and check the listed crossings by eye.
+not as a swap count. On film (game A, 2026-12-20) the result reversed, so `greedy` is the default
+again:
+
+| Clip | Matcher | Tracks | Under 5 s | Colour flips | Ended at a crossing |
+| --- | --- | --- | --- | --- | --- |
+| 30 s | greedy | 16 | 2 | 21 | 1 |
+| 30 s | hungarian | 24 | 7 | 17 | 0 |
+| 60 s | greedy | 30 | 4 | 30 | 3 |
+| 60 s | hungarian | 48 | 15 | 39 | 0 |
+
+In about 17 of 20 places checked by eye where a hungarian track ended and the
+greedy one carried on, it was the same swimmer getting a new ID. Likely cause,
+untested: the detector's box jumps between a swimmer's head and their whole
+stretched-out body, which moves the box centre past the Kalman gate. The
+appearance weight made almost no difference.
 
 ## Learned cap colour (optional)
 

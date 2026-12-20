@@ -271,8 +271,8 @@ def benchmark(
 
 ROWS = [
     ("greedy (first version)", TrackParams(matcher="greedy"), False),
-    ("hungarian + Kalman, no appearance", TrackParams(), False),
-    ("hungarian + Kalman + appearance", TrackParams(), True),
+    ("hungarian + Kalman, no appearance", TrackParams(matcher="hungarian"), False),
+    ("hungarian + Kalman + appearance", TrackParams(matcher="hungarian"), True),
 ]
 
 

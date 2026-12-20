@@ -260,9 +260,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--matcher",
         choices=MATCHERS,
-        default="hungarian",
-        help="track matching: hungarian (Kalman + joint assignment, default) or greedy (first "
-        "version, for A/B)",
+        default="greedy",
+        help="track matching: greedy (first version, default) or hungarian (Kalman + joint "
+        "assignment; splits swimmers into more IDs on real film, see players.md)",
     )
     ap.add_argument(
         "--appearance-weight",

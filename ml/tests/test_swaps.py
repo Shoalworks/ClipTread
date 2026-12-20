@@ -23,8 +23,10 @@ def scores() -> dict[str, Score]:
     cache = {s: make_scene(s) for s in seeds}
     return {
         "greedy": benchmark(TrackParams(matcher="greedy"), seeds, scenes=cache.__getitem__),
-        "hungarian": benchmark(TrackParams(), seeds, appearance=False, scenes=cache.__getitem__),
-        "appearance": benchmark(TrackParams(), seeds, scenes=cache.__getitem__),
+        "hungarian": benchmark(
+            TrackParams(matcher="hungarian"), seeds, appearance=False, scenes=cache.__getitem__
+        ),
+        "appearance": benchmark(TrackParams(matcher="hungarian"), seeds, scenes=cache.__getitem__),
     }
 
 
@@ -72,7 +74,7 @@ def head_on(tracker: Tracker, hide: range) -> list[Track]:
 
 
 def test_kalman_carries_each_swimmer_through_a_crossing():
-    tracks = head_on(Tracker(), range(10, 14))
+    tracks = head_on(Tracker(TrackParams(matcher="hungarian")), range(10, 14))
     assert len(tracks) == 2
     for t in tracks:
         xs = [b.x1 for f, b in t.observations if f not in range(10, 14)]
@@ -136,7 +138,7 @@ def test_swapcheck_flags_an_exchange_but_not_a_clean_crossing():
 
 def test_swapcheck_ranks_trackers_like_the_truth():
     old = check(players_json(benchmark_tracks(TrackParams(matcher="greedy"))))
-    new = check(players_json(benchmark_tracks(TrackParams())))
+    new = check(players_json(benchmark_tracks(TrackParams(matcher="hungarian"))))
     assert new.heading_swaps + new.ended_at_crossing < old.heading_swaps + old.ended_at_crossing
 
 
