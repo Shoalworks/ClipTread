@@ -93,11 +93,15 @@ def scan_registered(
     ref_times: Sequence[float],
     every: int = 3,
     registrar: Registrar | None = None,
+    start_frame: int = 0,
+    stop_frame: int | None = None,
 ) -> Iterator[tuple[float, BallObs | None, list[np.ndarray | None]]]:
     """Yield (time, ball, [frame -> reference homography per reference]) for every frame.
 
     The ball is found in every frame. Homographies are fitted every `every`th
     frame and linearly blended in between (the camera moves little in 0.1 s).
+    `start_frame` and `stop_frame` (exclusive) scan one piece of the video, so a
+    long game can be done in chunks and resumed.
     """
     reg = registrar or Registrar()
     cap, info = open_video(path)
@@ -108,18 +112,18 @@ def scan_registered(
         if not ok:
             raise ValueError(f"{path}: no frame at reference time {t}s")
         refs.append(reg.features(frame))
-    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+    cap.set(cv2.CAP_PROP_POS_FRAMES, start_frame)
 
     pending: list[tuple[float, BallObs | None]] = []
     prev: list[np.ndarray | None] | None = None
-    i = 0
+    i = start_frame
     try:
-        while True:
+        while stop_frame is None or i < stop_frame:
             ok, frame = cap.read()
             if not ok:
                 break
             pending.append((i / info.fps, detector.detect(frame)))
-            if i % every == 0:
+            if (i - start_frame) % every == 0:
                 f = reg.features(frame)
                 cur = [reg.homography(f, r) for r in refs]
                 yield from _blend(pending, prev, cur)
