@@ -64,10 +64,14 @@ DRAW = {"red": (40, 40, 230), "white": (245, 245, 245), "dark": (90, 90, 90)}
 
 
 def outcome_guess(notes: str | None) -> str | None:
-    """A first guess at the outcome from the detector's notes (see shots_to_events)."""
+    """A first guess at the outcome from the detector's notes (see shots_to_events).
+
+    "Reached goal" gives no guess: the ball reaching the goal box is not a goal (on game A
+    19:00-24:00 only 1 of 5 such shots scored), so the reviewer picks the outcome.
+    """
     n = notes or ""
     if "reached goal" in n:
-        return "goal"
+        return None
     if "lost near goal" in n or "stopped at goal" in n:
         return "saved"
     if "did not reach goal" in n:
@@ -235,6 +239,8 @@ def build_review(
                 "confidence": e.confidence,
                 "notes": model_notes(e.notes),
                 "outcome_guess": outcome_guess(e.notes),
+                # The shooter's cap colour says another team than the goal attacked: check both.
+                "team_check": a.get("team") is not None and a.get("team") != e.team,
                 "shooter": {
                     "track": track,
                     "cap_colour": a.get("cap_colour"),
