@@ -26,6 +26,9 @@ cd ml
 uv run pytest
 ```
 
+Other guides: [players.md](players.md) (swimmer tracking and teams),
+[possession.md](possession.md) (possession, turnovers, counterattacks, exclusion plan).
+
 ## Process a whole game in one command
 
 `process_game` runs every stage below on one video and writes one results

@@ -67,14 +67,32 @@ def score_shots(
     min_confidence: float = 0.0,
     offset: float | None = None,
 ) -> Score:
+    """A shot or a goal in the labels counts as one shot attempt."""
+    return score_type(proposed, labels, "shot", tolerance, min_confidence, offset)
+
+
+# Label types that count as a match for each proposed type.
+MATCHES = {"shot": ("shot", "goal")}
+
+
+def score_type(
+    proposed: list[Event],
+    labels: Labels,
+    event_type: str,
+    tolerance: float = 1.5,
+    min_confidence: float = 0.0,
+    offset: float | None = None,
+) -> Score:
+    """Precision and recall for one event type, matched by team within `tolerance` s."""
     off = labels.start_s if offset is None else offset
     preds = [
         (e.time_s + off, e.team)
         for e in proposed
-        if e.type == "shot" and (e.confidence or 0.0) >= min_confidence
+        if e.type == event_type and (e.confidence or 0.0) >= min_confidence
     ]
     preds = [p for p in preds if labels.start_s <= p[0] <= labels.end_s]
-    refs = [(e.time_s, e.team) for e in labels.events if e.type in ("shot", "goal")]
+    ref_types = MATCHES.get(event_type, (event_type,))
+    refs = [(e.time_s, e.team) for e in labels.events if e.type in ref_types]
 
     used: set[int] = set()
     misses = []
