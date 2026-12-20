@@ -9,6 +9,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Swimmer detection (track_players). Pulls in PyTorch, so it is opt-in:
+# uv sync --extra players
+players = [
+    "rfdetr>=1.9",
+]
 # Trained ball detector (yolo_ball.py, scripts/train_ball.py). Install a CUDA build of
 # torch separately first (see README), or pip pulls the CPU one.
 yolo = ["ultralytics>=8.3"]

@@ -1,0 +1,253 @@
+"""Track every swimmer in a game video and name their team by cap colour.
+
+    uv sync --extra players
+    uv run python -m cliptread_ml.track_players data/clip.mp4 \\
+        --team red=home --team white=away --overlay data/clip.players.mp4
+
+Writes VIDEO.players.json: one entry per track with its boxes over time, cap
+colour, team and an empty `cap_number` for a person to fill in. The optional
+overlay video draws the boxes and IDs so a person can check the tracking by
+eye. Keep both files out of git: they come from game film.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Iterator
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from .capclf import CapModel
+from .caps import COLOURS, cap_colour, cap_vote
+from .motion import CameraMotion
+from .swimmers import PersonDetector, find_swimmers
+from .tracking import StitchParams, Tracker, TrackParams, stitch_tracks
+
+# High school rule: the home team wears dark caps, the away team white-based caps.
+# Both games so far are red (home) against white (away). Override with --team.
+DEFAULT_TEAMS = {"red": "home", "white": "away"}
+
+DRAW = {"red": (40, 40, 230), "white": (245, 245, 245), "dark": (60, 60, 60)}
+
+
+@dataclass
+class PlayerTrack:
+    id: int
+    cap_colour: str
+    team: str | None
+    colour_votes: dict[str, int]
+    start_s: float
+    end_s: float
+    # [time_s, x1, y1, x2, y2, score] per sampled frame where the swimmer was seen
+    boxes: list[list[float]]
+    cap_number: int | None = None  # filled in by hand until number reading lands
+    # cap colour vote of each box in `boxes` (None = no vote), for colour at one moment
+    box_votes: list[str | None] = field(default_factory=list)
+    # times where two pieces of track were joined after tracking; check these first
+    joined_at_s: list[float] = field(default_factory=list)
+
+
+@dataclass
+class PlayersFile:
+    video: str
+    sample_fps: float
+    frame_width: int
+    frame_height: int
+    tracks: list[PlayerTrack] = field(default_factory=list)
+
+    def save(self, path: str | Path) -> None:
+        Path(path).write_text(json.dumps(asdict(self), indent=1) + "\n")
+
+
+def sampled_frames(path: str, every: int) -> Iterator[tuple[int, float, np.ndarray]]:
+    cap = cv2.VideoCapture(path)
+    if not cap.isOpened():
+        raise FileNotFoundError(path)
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    i = 0
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                return
+            if i % every == 0:
+                yield i, i / fps, frame
+            i += 1
+    finally:
+        cap.release()
+
+
+def track_video(
+    video: str,
+    detector: PersonDetector,
+    every: int = 6,
+    teams: dict[str, str] | None = None,
+    params: TrackParams | None = None,
+    stitch: StitchParams | None = None,
+    min_seen: int = 5,
+    overlay: str | None = None,
+    log: bool = False,
+    cap_model: CapModel | None = None,
+) -> PlayersFile:
+    """Detect, track and name the cap colour of every swimmer in `video`.
+
+    With `cap_model`, each frame's cap colour comes from the learned classifier
+    (`capclf`) instead of the HSV rule in `caps.cap_vote`, and votes count once each.
+    """
+    teams = teams or DEFAULT_TEAMS
+    colours = tuple(teams) or COLOURS
+    weights = None
+    if cap_model is not None:
+        colours = tuple(teams) or cap_model.classes
+        unknown = set(colours) - set(cap_model.classes)
+        if unknown:
+            raise ValueError(f"cap model knows {cap_model.classes}, not {sorted(unknown)}")
+        weights = {}
+    tracker = Tracker(params)
+    motion = CameraMotion()
+    times: dict[int, float] = {}
+    to_ref: dict[int, np.ndarray] = {}  # frame pixels -> first sampled frame's pixels
+    ref = np.eye(3)
+    width = height = 0
+    fps = cv2.VideoCapture(video).get(cv2.CAP_PROP_FPS) or 30.0
+
+    for n, (idx, t, frame) in enumerate(sampled_frames(video, every)):
+        height, width = frame.shape[:2]
+        times[idx] = t
+        cam = motion.update(frame)
+        ref = ref @ np.linalg.inv(np.vstack([cam, [0.0, 0.0, 1.0]]))
+        to_ref[idx] = ref
+        boxes = find_swimmers(frame, detector)
+        if cap_model is not None:
+            votes = [cap_model.vote(frame, b) for b in boxes]
+        else:
+            votes = [cap_vote(frame, b, colours) for b in boxes]
+        tracker.update(idx, boxes, cam, votes)
+        if log and n % 50 == 0:
+            print(
+                f"  {t:7.1f}s  {len(boxes)} swimmers, {len(tracker.active)} tracks", file=sys.stderr
+            )
+
+    tracks = [t for t in tracker.all_tracks() if len(t.observations) >= 2]
+    tracks = stitch_tracks(tracks, to_ref, tracker.params, stitch)
+    out = []
+    tracks = sorted(tracks, key=lambda t: t.observations[0][0])
+    for tr in tracks:
+        if len(tr.observations) < min_seen:
+            continue
+        v = {c: tr.votes.get(c, 0) for c in colours}
+        colour = cap_colour(v, colours, weights=weights)
+        out.append(
+            PlayerTrack(
+                id=len(out) + 1,
+                cap_colour=colour,
+                team=teams.get(colour),
+                colour_votes=v,
+                start_s=round(times[tr.observations[0][0]], 3),
+                end_s=round(times[tr.observations[-1][0]], 3),
+                boxes=[
+                    [round(times[i], 3), *(round(c, 1) for c in b.as_array()), round(b.score, 3)]
+                    for i, b in tr.observations
+                ],
+                box_votes=list(tr.labels),
+                joined_at_s=[round(times[i], 3) for i in tr.joins],
+            )
+        )
+    result = PlayersFile(
+        video=Path(video).name,
+        sample_fps=round(fps / every, 3),
+        frame_width=width,
+        frame_height=height,
+        tracks=out,
+    )
+    if overlay:
+        write_overlay(video, result, every, overlay)
+    return result
+
+
+def write_overlay(video: str, result: PlayersFile, every: int, path: str) -> None:
+    """Draw each final track's box, ID and cap colour on the sampled frames."""
+    seen: dict[float, list[tuple[PlayerTrack, list[float]]]] = {}
+    for tr in result.tracks:
+        for row in tr.boxes:
+            seen.setdefault(row[0], []).append((tr, row))
+    fps = result.sample_fps
+    writer = cv2.VideoWriter(
+        path, cv2.VideoWriter_fourcc(*"mp4v"), fps, (result.frame_width, result.frame_height)
+    )
+    for _, t, frame in sampled_frames(video, every):
+        for tr, (_, x1, y1, x2, y2, _) in seen.get(round(t, 3), []):
+            bgr = DRAW.get(tr.cap_colour, (0, 200, 255))
+            p1, p2 = (int(x1), int(y1)), (int(x2), int(y2))
+            cv2.rectangle(frame, p1, p2, bgr, 2)
+            label = str(tr.id)
+            cv2.putText(
+                frame, label, (p1[0], p1[1] - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 4
+            )
+            cv2.putText(frame, label, (p1[0], p1[1] - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.8, bgr, 2)
+        cv2.putText(
+            frame, f"{t:6.1f}s", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2
+        )
+        writer.write(frame)
+    writer.release()
+
+
+def _parse_team(s: str) -> tuple[str, str]:
+    colour, _, team = s.partition("=")
+    if colour not in COLOURS or not team:
+        raise argparse.ArgumentTypeError(f"expected COLOUR=TEAM with COLOUR in {COLOURS}")
+    return colour, team
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="cliptread_ml.track_players", description=__doc__)
+    ap.add_argument("video")
+    ap.add_argument("--out", help="tracks JSON (default: VIDEO.players.json)")
+    ap.add_argument("--overlay", help="also write a video with boxes and IDs drawn")
+    ap.add_argument("--every", type=int, default=6, help="analyse every Nth frame (default 6)")
+    ap.add_argument(
+        "--team",
+        action="append",
+        type=_parse_team,
+        default=[],
+        help="cap colour to team (default: red=home, white=away; home wears dark caps)",
+    )
+    ap.add_argument("--model", default="medium", help="RF-DETR size (default medium)")
+    ap.add_argument("--threshold", type=float, default=0.2, help="detector score threshold")
+    ap.add_argument(
+        "--cap-model",
+        help="cap colour model JSON from `capclf train` (default: the HSV colour rule)",
+    )
+    args = ap.parse_args(argv)
+    cap_model = CapModel.load(args.cap_model) if args.cap_model else None
+
+    from .swimmers import RFDETRPersonDetector
+
+    detector = RFDETRPersonDetector(args.model, args.threshold)
+    result = track_video(
+        args.video,
+        detector,
+        every=args.every,
+        teams=dict(args.team),
+        overlay=args.overlay,
+        log=True,
+        cap_model=cap_model,
+    )
+    out = args.out or str(Path(args.video).with_suffix(".players.json"))
+    result.save(out)
+    long = [t for t in result.tracks if t.end_s - t.start_s >= 5]
+    print(f"{len(result.tracks)} tracks ({len(long)} last 5 s or more) -> {out}", file=sys.stderr)
+    by_colour: dict[str, int] = {}
+    for t in result.tracks:
+        by_colour[t.cap_colour] = by_colour.get(t.cap_colour, 0) + 1
+    print(f"  by cap colour: {by_colour}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

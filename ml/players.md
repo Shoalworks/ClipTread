@@ -1,0 +1,173 @@
+# Swimmer tracking and team by cap colour (first version)
+
+Finds every swimmer, gives each one an ID that holds across frames, and names
+their team from their cap colour. Cap numbers are entered by hand for now; the
+output has an empty `cap_number` for that.
+
+```bash
+cd ml
+uv sync --extra players        # adds RF-DETR and PyTorch (CPU is fine, ~0.35 s a frame)
+uv run python -m cliptread_ml.track_players data/clip.mp4 \
+    --team red=home --team white=away --overlay data/clip.players.mp4
+```
+
+The first run downloads the RF-DETR weights (~390 MB) from `repo.roboflow.com`.
+Outputs go next to the video (`clip.players.json`) and never into git.
+
+## How it works
+
+| Step | Module | What it does |
+| --- | --- | --- |
+| Detect | `swimmers.py` | COCO-pretrained RF-DETR, people only, score 0.2 and up. Keeps a box only if most of the ring around it is pool water, which drops the bench, referees and crowd. Keeps one box per swimmer: drops a head box inside a body box, and splits a box drawn around two swimmers side by side. |
+| Cap colour | `caps.py` | In each box, ignores water, finds the biggest cap-sized red, white or dark blob (splash is bigger, so it is skipped), and votes once per frame. A track's colour is the weighted majority; red counts double because red caps carry white numbers. |
+| Camera | `motion.py` | ORB corners plus a RANSAC similarity fit give the pan and zoom between sampled frames. |
+| Track | `tracking.py` | ByteTrack-style: move last boxes by the camera motion and each swimmer's velocity (centre only, box size is not motion), match confident boxes first, then weak ones. A track whose cap colour is settled pays a penalty to take a box of the other colour. |
+| Join | `tracking.py` | After the whole clip, `stitch_tracks` joins a track that ended to one that started within 3 s at the same camera-corrected spot, if the cap colours don't conflict. Each join is listed in `joined_at_s`. |
+| Pipeline | `track_players.py` | Samples every 6th frame (10 fps at 59.94), writes the JSON, then draws the overlay from the final tracks. |
+
+## Results (game A, 10 fps)
+
+Checked by eye and with two counts, not against hand-labelled IDs. "Colour
+flips" counts places where a track's cap colour changes from clearly red to
+clearly white over 1.5 s windows. It is a stand-in for ID swaps between
+teams; swaps between two swimmers of one team don't show in it.
+
+| Clip | Version | Tracks | Colour flips |
+| --- | --- | --- | --- |
+| 30 s from 25:00 | first version | 26 | 10 |
+| 30 s from 25:00 | one box per swimmer + joins | 17 | 10 |
+| 60 s from 20:00 (counterattack) | first version | 47 | 29 |
+| 60 s from 20:00 (counterattack) | one box per swimmer + joins | 29 | 24 |
+
+About 14 swimmers are in view, so 17 tracks on the 30 s clip is close to one
+ID each. Most of the gain is from no longer merging overlapping guesses into
+one box around two swimmers, which used to break both IDs when they split.
+Joining after tracking adds one join here; looser settings joined more but
+one of those joins, checked by eye, was the wrong swimmer.
+
+Cap colour is right on about 12 of the 17 tracks on the 30 s clip, judged by
+eye from one crop per track. Caps are only 10 to 15 pixels wide at 1080p, so
+the colour vote is noisy; tracking caps directly was tried and dropped for
+the same reason.
+
+## Learned cap colour (optional)
+
+The colour rule misses many caps, so there is a small classifier trained on
+hand labels instead. Without a model nothing changes; with `--cap-model` each
+frame's vote comes from the classifier and votes count once each.
+
+```bash
+# 1. crops: a few per track, spread over time; neutral game and clip ids only
+uv run python -m cliptread_ml.capset export data/a.mp4 data/a.players.json \
+    --game game-a --clip a1 --dir data/capset
+uv run python -m cliptread_ml.capset export data/b.mp4 data/b.players.json \
+    --game game-b --clip b1 --dir data/capset
+# 2. one HTML page with every crop inside; open it, press R / W / U, Export
+uv run python -m cliptread_ml.capset page data/capset --out data/capset/label.html
+# 3. score by game (train on one game, test on the other), then train on all
+uv run python -m cliptread_ml.capclf evaluate data/capset cap-labels.json
+uv run python -m cliptread_ml.capclf train data/capset cap-labels.json --out data/cap-model.json
+# 4. use it
+uv run python -m cliptread_ml.track_players data/clip.mp4 --team red=home --team white=away \
+    --cap-model data/cap-model.json
+```
+
+| Step | Module | What it does |
+| --- | --- | --- |
+| Crops | `capset.py` | Up to 6 crops per track, 1.5 s apart, skipping boxes under 16 px. Each is a square 2.2 times the box, shrunk to 224 px at most, saved as JPG with `manifest.json` (game, clip, time, track, box). |
+| Page | `capset_page.html` | Offline page: one crop at a time, pixelated and large, with the box dashed. R red, W white, U unsure or not one swimmer, Backspace undo. Progress stays in the browser; Export downloads `cap-labels.json` (crop id to label). |
+| Model | `capclf.py` | 25 colour numbers per box from its non-water pixels (share and biggest blob of red, maroon, white, beige, skin and dark; coarse hue, saturation and value histograms), then a class-balanced logistic regression in numpy. No vote when P(red) is between 0.35 and 0.65. The model is a small JSON file. |
+
+Crops, labels, the page and the model come from game film: keep them in `data/`,
+out of git and off the web.
+
+Results on a coach's labels: 338 crops (169 red, 156 white, 13 unsure),
+game A 1080p and game B 540p. Train on one game, test on the other:
+
+| Test game | Method | Red P / R / F1 | White P / R / F1 | Right | No vote |
+| --- | --- | --- | --- | --- | --- |
+| A (195 crops) | colour rule | 0.89 / 0.64 / 0.74 | 0.75 / 0.44 / 0.56 | 55% | 34% |
+| A | classifier | 0.83 / 0.75 / 0.79 | 0.78 / 0.75 / 0.76 | 75% | 7% |
+| A | classifier, always votes | 0.80 / 0.79 / 0.79 | 0.74 / 0.76 / 0.75 | 77% | 0% |
+| B (130 crops) | colour rule | 1.00 / 0.29 / 0.45 | 0.64 / 0.57 / 0.60 | 44% | 39% |
+| B | classifier | 0.71 / 0.85 / 0.77 | 0.97 / 0.50 / 0.66 | 67% | 15% |
+| B | classifier, always votes | 0.64 / 0.89 / 0.74 | 0.84 / 0.54 / 0.66 | 71% | 0% |
+
+An earlier stand-in set labelled by Claude agreed with the coach on 104 of
+105 crops; it scored higher only because it left the hard crops out as unsure.
+
+Per shooter (game A 19:00-24:00, model trained on game B only, so no crop of
+game A was seen in training): the colour of the shooter's whole track was
+right on 6 of 9 shots for both the rule and the classifier, because an ID
+that swapped swimmers earlier carries the other swimmer's votes. Voting only
+within 1.5 s of the release, the classifier got 6 of 7 checkable shots plus
+one tie, the rule 4 of 7. So `track_players` now keeps each box's vote
+(`box_votes`), and `assign.py` takes the shooter's colour from the votes
+around the release (`colour_window`).
+
+## Known gaps and guesses
+
+- Goalkeeper caps are red with panels in the team colour: red and dark for the
+  home goalie, red and white for the visitors, ear guards in the team colour.
+  So a goalie's cap reads red (home) whichever team they are on. Mark goalies
+  by hand for now. Planned: a track that stays in front of one goal is that
+  goal's goalie, and its team is the goal's `defended_by` (needs the goal
+  boxes per frame from the camera registration in the shot detector).
+- A swimmer who leaves the picture during a pan comes back with a new ID. Fixing
+  that needs appearance re-identification or cap numbers (phase 3).
+- All thresholds are guesses tuned on one 30 s clip from one game. Both games
+  so far are red against white; a dark or blue cap team will need the `dark`
+  colour or a new one checked.
+- Some IDs still jump from one swimmer to another when two cross, about 10
+  red/white flips per 30 s. Appearance features (a small re-ID model) are the
+  usual next step.
+- Next step to measure properly: hand-label IDs on a 30 s clip, then count
+  ID switches and misses (MOTA/IDF1) per change.
+
+## Who took the shot (`assign.py`)
+
+Links each shot from `detect-shots` to the swimmer track closest to the ball
+at release. It reads output files only, so it runs without the video or
+PyTorch:
+
+```bash
+uv run python -m cliptread_ml detect-shots data/clip960.mp4 --goals goals.json \
+    --track-csv data/clip.ball.csv --out data/clip.events.json
+uv run python -m cliptread_ml.assign data/clip.events.json data/clip.players.json \
+    --ball-csv data/clip.ball.csv --ball-width 960 \
+    --out data/clip.assigned.events.json --assignments data/clip.assign.json
+```
+
+- Ball and boxes are in the same frame's pixels at the same moment, so a
+  panning camera needs no registration. Use the ball CSV (`--track-csv`),
+  not `release_xy` from `--evidence`: with `ref_time_s` goals, `release_xy` is
+  in the goal's reference frame, not the frame on screen. `--evidence` is a
+  fallback for a fixed camera only.
+- `--ball-width` scales the ball when shots were found on a smaller copy
+  (960 px) and tracks on the 1080p film.
+- For each track: its box at the nearest sampled time (within 0.2 s), the
+  distance from the ball to the upper half of the box (the ball leaves from
+  above the head), over ball positions from 0.2 s before release up to
+  release, divided by box size. Further than 1 box size: not a candidate.
+  Confidence is closeness times how clear the gap to the next swimmer is.
+- The schema has no field for a track ID, so the shooter goes into `notes`
+  (`shooter: track 13 (red cap, home), ...`). `cap_number` stays null and
+  `team` keeps the detector's value (from the goal attacked); a mismatch with
+  the track's cap colour is flagged in `notes`. The full result per shot is in
+  `--assignments`.
+
+Results on game A, checked by eye on the release frames:
+
+| Shot (game time) | Label | Chosen track | Cap | Runner-up | By eye |
+| --- | --- | --- | --- | --- | --- |
+| 20:00.4 | shot, away, blocked | 1 | white | none | right: white cap holds the ball overhead, red defender's arm up beside him |
+| 20:33.5 | shot, home, blocked by goalie | 13 | red | 14 | right: red cap with arm up and ball in hand, white defender in front |
+| 25:19.4 | shot, away, saved (label not yet checked by David) | 5 | white | 15 | right: white cap shoots past a red defender's raised arm |
+
+3 of 3 right, every one with the ball inside the chosen box's upper half.
+All cap-colour teams agree with the team from the goal attacked. Only three
+shots, so this says the rule works when ball and tracks are found, not how
+often it does. Gaps: a blocked shot whose release is logged late can sit
+closer to the blocker (25:19 had the blocker as runner-up); goalies wear red
+whatever their team; and a swapped track ID names the wrong track even when
+the box is right.
