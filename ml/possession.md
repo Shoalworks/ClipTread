@@ -47,8 +47,8 @@ is attacking. `possession.py`:
 3. A **phase** is at least 4 s at one end, bridging unknown gaps up to 4 s.
    Its attacking team comes from `goals.json`.
 4. A **possession change** is two phases in a row with different attacking
-   teams. A goal or shot by the team that had the ball in the 6 s before the
-   camera left explains it. Otherwise it is a **turnover** by that team, timed
+   teams. A goal or shot by the team that had the ball in the 12 s before the
+   camera left explains it (the goalie often holds a saved ball 5 to 10 s). Otherwise it is a **turnover** by that team, timed
    1 s before the camera left (the operator reacts late). A gap over 15 s
    (quarter break, timeout) makes no event.
 5. A **counterattack** is a change (after a turnover or a missed shot, not a
@@ -70,7 +70,29 @@ Game C is a training game. Only the first 4.5 minutes could be downloaded
 | Phases | 9, alternating ends, 10 to 48 s long |
 | Possession changes | 8, all reading as turnovers before shots are added |
 
-Results with shots: see the PR description. Not scored: no turnover labels yet.
+With the 8 shots `detect-shots` found in that stretch, 4 of the 8 changes are
+explained by a shot and 4 are proposed as turnovers, plus one counterattack:
+
+| Video time | Change | Call |
+| --- | --- | --- |
+| 0:38 | away to home | turnover |
+| 1:01 | home to away | turnover |
+| 1:17 | away to home | after shot at 1:12 |
+| 1:49 | home to away | after shot at 1:44, then **counterattack** (away shoots at 1:54) |
+| 2:00 | away to home | after shot at 1:54 |
+| 2:40 | home to away | after shot at 2:29 |
+| 3:03 | away to home | turnover |
+| 3:53 | home to away | turnover |
+
+Checked by eye from 1 fps frames: 1:49 really is a fast break, a home shot,
+the goalie's outlet and an away shot 10 s later. At 1:01 the goalie holds the
+ball, so it may be a save after a shot the detector missed. The rest can't be
+called from stills: they need David's eye. Team names in this run are
+placeholders (which end each team defends in game C isn't set yet).
+
+The first version allowed only 6 s between the shot and the camera leaving;
+on this clip that turned all four post-shot changes into turnovers, so it is
+now 12 s.
 
 ## Exclusions (designed, not built)
 

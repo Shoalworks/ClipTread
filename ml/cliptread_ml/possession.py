@@ -64,7 +64,7 @@ class PossessionParams:
     min_phase_s: float = 4.0  # shorter stays at one end are treated as unknown
     max_bridge_s: float = 4.0  # unknown gaps this short inside one end are bridged
     max_transition_s: float = 15.0  # longer gaps between ends: a break, no event
-    shot_lookback_s: float = 6.0  # a shot this long before the camera leaves explains the change
+    shot_lookback_s: float = 12.0  # a shot this long before the camera leaves explains the change
     shot_after_s: float = 2.0  # ... or this long after (late shot time, slow pan)
     reaction_s: float = 1.0  # the camera starts moving this long after the ball is lost
     counter_window_s: float = 6.0  # a shot this soon after reaching the end makes a counterattack
