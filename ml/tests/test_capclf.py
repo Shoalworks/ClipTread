@@ -81,7 +81,7 @@ def test_model_round_trips_and_rejects_old_features(tmp_path):
     again = CapModel.load(path)
     x = np.ones(len(model.mean))
     assert again.prob_red(x) == pytest.approx(model.prob_red(x))
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     data["features_version"] = 0
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="retrain"):
@@ -135,7 +135,7 @@ def test_export_page_and_evaluate_by_game(tmp_path):
 
     page = tmp_path / "label.html"
     assert main(["page", str(folder), "--out", str(page)]) == 0
-    html = page.read_text()
+    html = page.read_text(encoding="utf-8")
     assert html.count("data:image/jpeg;base64,") == len(crops)
     assert "__CROPS__" not in html and "localStorage" in html
     assert build_page(folder, page) < 20_000_000

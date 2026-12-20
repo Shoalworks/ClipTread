@@ -202,7 +202,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", help="also write every report, with each crossing, here")
     ap.add_argument("--list", action="store_true", help="print the likely swaps by time")
     args = ap.parse_args(argv)
-    reports = [check(json.loads(Path(f).read_text()), name=Path(f).name) for f in args.players]
+    reports = [
+        check(json.loads(Path(f).read_text(encoding="utf-8")), name=Path(f).name)
+        for f in args.players
+    ]
     print(HEADER)
     for r in reports:
         print(r.row())

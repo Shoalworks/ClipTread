@@ -136,6 +136,6 @@ def count_labelled(frames: list[Frame]) -> int:
     n = 0
     for f in frames:
         label = f.path.parent.parent / "labels" / f"{f.path.stem}.txt"
-        if label.is_file() and label.read_text().strip():
+        if label.is_file() and label.read_text(encoding="utf-8").strip():
             n += 1
     return n

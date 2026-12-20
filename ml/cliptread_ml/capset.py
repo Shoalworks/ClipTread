@@ -128,7 +128,7 @@ def load_manifest(folder: str | Path) -> list[CropInfo]:
     path = Path(folder) / MANIFEST
     if not path.exists():
         return []
-    return [CropInfo(**c) for c in json.loads(path.read_text())["crops"]]
+    return [CropInfo(**c) for c in json.loads(path.read_text(encoding="utf-8"))["crops"]]
 
 
 def save_manifest(folder: str | Path, crops: list[CropInfo]) -> None:
@@ -153,7 +153,7 @@ def export_crops(
     folder.mkdir(parents=True, exist_ok=True)
     crops = [c for c in load_manifest(folder) if not (c.game == game and c.clip == clip)]
     used = {c.id for c in crops}
-    players = json.loads(Path(players_json).read_text())
+    players = json.loads(Path(players_json).read_text(encoding="utf-8"))
     picks = pick_samples(players["tracks"], per_track, min_gap_s, min_side)
     frames = read_frames(video, [row[0] for _, row in picks])
     n = 0
@@ -207,7 +207,7 @@ def build_page(folder: str | Path, out: str | Path, seed: int = 0) -> int:
                 "box": [round(v / side, 4) for v in bx],
             }
         )
-    html = PAGE_TEMPLATE.read_text().replace("__CROPS__", json.dumps(items))
+    html = PAGE_TEMPLATE.read_text(encoding="utf-8").replace("__CROPS__", json.dumps(items))
     Path(out).write_text(html)
     return len(html.encode())
 

@@ -117,7 +117,7 @@ class CapModel:
 
     @classmethod
     def load(cls, path: str | Path) -> CapModel:
-        d = json.loads(Path(path).read_text())
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
         if d.get("features_version") != FEATURES_VERSION:
             raise ValueError(
                 f"{path}: features version {d.get('features_version')} is not "
@@ -248,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             p.add_argument("--json", help="also write the scores here")
     args = ap.parse_args(argv)
-    labels = json.loads(Path(args.labels).read_text())
+    labels = json.loads(Path(args.labels).read_text(encoding="utf-8"))
 
     if args.cmd == "evaluate":
         result = evaluate(args.dir, labels, args.l2)

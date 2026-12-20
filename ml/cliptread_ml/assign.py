@@ -75,7 +75,7 @@ class Assignment:
 
 
 def load_players(path: str | Path) -> PlayersFile:
-    data = json.loads(Path(path).read_text())
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
     tracks = [PlayerTrack(**t) for t in data.pop("tracks")]
     return PlayersFile(**data, tracks=tracks)
 
@@ -194,7 +194,7 @@ def _none(release: Release, reason: str) -> Assignment:
 def read_ball_csv(path: str | Path, scale: float = 1.0) -> list[BallPoint]:
     """The `--track-csv` of detect-shots (time, x, y, radius, score), rows with a ball only."""
     out: list[BallPoint] = []
-    with open(path, newline="") as f:
+    with open(path, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             if row["x"] and row["y"]:
                 out.append(
@@ -283,7 +283,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.ball_csv:
         releases = releases_from_track(shots, read_ball_csv(args.ball_csv, scale), params)
     elif args.evidence:
-        releases = releases_from_evidence(shots, json.loads(Path(args.evidence).read_text()), scale)
+        releases = releases_from_evidence(
+            shots, json.loads(Path(args.evidence).read_text(encoding="utf-8")), scale
+        )
     else:
         ap.error("give --ball-csv or --evidence for the ball position at release")
 

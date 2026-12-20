@@ -34,4 +34,4 @@ def save_events(events: list[Event], path: str | Path) -> None:
 
 
 def load_events(path: str | Path) -> list[Event]:
-    return [Event(**d) for d in json.loads(Path(path).read_text())]
+    return [Event(**d) for d in json.loads(Path(path).read_text(encoding="utf-8"))]

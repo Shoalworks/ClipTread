@@ -102,7 +102,7 @@ def test_writes_every_output_and_links_the_shooter(clip, tmp_path):
     c = Counting()
     res = run(video, goals, out, c)
 
-    m = json.loads((out / "manifest.json").read_text())
+    m = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert m["schema"] == "cliptread.results" and m["schema_version"] == SCHEMA_VERSION
     assert m["game_id"] == "game-x" and m["video"]["file"] == "game.mp4"
     assert all(m["stages"][s]["status"] == "done" for s in m["stages"])
@@ -117,7 +117,7 @@ def test_writes_every_output_and_links_the_shooter(clip, tmp_path):
     assert e.time_s == pytest.approx(2.0, abs=0.2)
     assert "shooter: track 1" in (e.notes or "")
 
-    shots = json.loads((out / "shots.json").read_text())
+    shots = json.loads((out / "shots.json").read_text(encoding="utf-8"))
     assert shots[0]["event_id"] == e.id and shots[0]["shooter"]["track_id"] == 1
     assert res.manifest["summary"]["shots_with_shooter"] == 1
 
@@ -138,10 +138,10 @@ def test_changed_shot_setting_reruns_only_what_depends_on_it(clip, tmp_path):
     video, goals = clip
     out = tmp_path / "results"
     run(video, goals, out, Counting())
-    before = json.loads((out / "manifest.json").read_text())["stages"]
+    before = json.loads((out / "manifest.json").read_text(encoding="utf-8"))["stages"]
     c = Counting()
     run(video, goals, out, c, shot_speed=5.0)  # too fast for any shot
-    after = json.loads((out / "manifest.json").read_text())["stages"]
+    after = json.loads((out / "manifest.json").read_text(encoding="utf-8"))["stages"]
     assert (c.ball_made, c.person_made) == (0, 0)
     assert after["ball"] == before["ball"] and after["players"] == before["players"]
     assert after["assign"]["fingerprint"] != before["assign"]["fingerprint"]
@@ -166,7 +166,7 @@ def test_interrupted_ball_scan_resumes_from_saved_chunks(clip, tmp_path):
     c.ball = lambda s: StopsAfter(75)  # 2.5 of 4 one-second chunks
     with pytest.raises(KeyboardInterrupt):
         run(video, goals, out, c)
-    m = json.loads((out / "manifest.json").read_text())
+    m = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert m["stages"]["ball"]["status"] == "interrupted"
     assert len(list((out / "work").glob("ball-*.npz"))) == 2
 

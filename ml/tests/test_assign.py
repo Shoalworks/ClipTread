@@ -159,10 +159,10 @@ def test_cli_writes_events_with_shooter(tmp_path):
         ]
     )
     assert rc == 0
-    (out,) = json.loads((tmp_path / "out.json").read_text())
+    (out,) = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
     assert "shooter: track 1 (white cap, away)" in out["notes"]
     assert out["cap_number"] is None
-    (a,) = json.loads((tmp_path / "assign.json").read_text())
+    (a,) = json.loads((tmp_path / "assign.json").read_text(encoding="utf-8"))
     assert a["track_id"] == 1 and a["ball_xy"] == [240.0, 196.0]
 
 

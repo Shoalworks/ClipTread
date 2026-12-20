@@ -102,7 +102,7 @@ def test_build_dataset_writes_manifest_and_keeps_splits(tmp_path):
     out = tmp_path / "frames"
     data = build_dataset(vids, out, every_s=2.0)
 
-    manifest = json.loads((out / "manifest.json").read_text())
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert manifest == data
     assert set(manifest["games"]) == {"game-a", "game-b", "game-c"}
     assert sorted(len(v) for v in manifest["splits"].values()) == [1, 1, 1]
@@ -130,6 +130,6 @@ def test_cli_extract_frames(tmp_path, capsys):
     out = tmp_path / "frames"
     rc = main(["extract-frames", str(a), str(b), "--out", str(out), "--test-game", "a"])
     assert rc == 0
-    manifest = json.loads((out / "manifest.json").read_text())
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["splits"] == {"train": ["b"], "val": [], "test": ["a"]}
     assert "manifest ->" in capsys.readouterr().err

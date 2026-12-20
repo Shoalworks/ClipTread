@@ -189,7 +189,9 @@ def build_review(
     events = [e for e in load_events(events_path) if e.type in ("shot", "goal")]
     found: dict[str, dict[str, Any]] = {}
     if assignments_path:
-        found = {a["event_id"]: a for a in json.loads(Path(assignments_path).read_text())}
+        found = {
+            a["event_id"]: a for a in json.loads(Path(assignments_path).read_text(encoding="utf-8"))
+        }
     players = load_players(players_path) if players_path else None
 
     cap, info = open_video(video)
@@ -264,13 +266,14 @@ def build_review(
         "shots": shots,
     }
     page = json.dumps(data).replace("</", "<\\/")
-    (out / "index.html").write_text(PAGE_TEMPLATE.read_text().replace("__DATA__", page))
+    template = PAGE_TEMPLATE.read_text(encoding="utf-8")
+    (out / "index.html").write_text(template.replace("__DATA__", page), encoding="utf-8")
     return data
 
 
 def load_reviewed(path: str | Path) -> tuple[str, list[Event], list[dict[str, Any]]]:
     """The kept shots of an export as Events, plus the extra keys (outcome, shot_type) of each."""
-    d = json.loads(Path(path).read_text())
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
     rows = d["events"] if isinstance(d, dict) else d
     events, extras = [], []
     for row in rows:
@@ -347,7 +350,7 @@ def main(argv: list[str] | None = None) -> int:
         print("open it in Chrome or Edge; Export saves the corrections", file=sys.stderr)
         return 0
 
-    review = json.loads(Path(args.reviewed).read_text())
+    review = json.loads(Path(args.reviewed).read_text(encoding="utf-8"))
     s = summarize(review)
     print(f"game {review.get('game_id')}: {s['reviewed']} of {s['detections']} detections reviewed")
     print(f"  kept {s['kept']}, rejected {s['rejected']}, added by hand {s['added']}")

@@ -374,7 +374,7 @@ def main(argv: list[str] | None = None) -> int:
             save_views(samples, args.views, [g.name for g in setup.goals])
     shots: list[Event] = []
     if args.shots:
-        data = json.loads(Path(args.shots).read_text())
+        data = json.loads(Path(args.shots).read_text(encoding="utf-8"))
         rows = data["events"] if isinstance(data, dict) else data
         shots = [Event(**r) for r in rows]
         for e in shots:

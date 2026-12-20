@@ -64,7 +64,7 @@ def test_detect_shots_cli(clip, tmp_path):
     video, goals = clip
     out = tmp_path / "events.json"
     assert main(["detect-shots", str(video), "--goals", str(goals), "--out", str(out)]) == 0
-    events = json.loads(out.read_text())
+    events = json.loads(out.read_text(encoding="utf-8"))
     assert len(events) == 1
     e = events[0]
     assert set(e) == {
