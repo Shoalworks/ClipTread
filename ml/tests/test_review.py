@@ -84,6 +84,7 @@ def page_data(folder):
 
 def test_guesses_from_detector_notes():
     assert outcome_guess("auto: left goal, reached goal, peak") is None
+    assert outcome_guess("auto: left goal, camera went to mid-pool (goal?), peak") == "goal"
     assert outcome_guess("auto: stopped at goal (saved or blocked?)") == "saved"
     assert outcome_guess("auto: did not reach goal (blocked?)") == "blocked"
     assert outcome_guess(None) is None

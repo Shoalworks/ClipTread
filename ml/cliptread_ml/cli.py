@@ -59,7 +59,7 @@ def _detect_shots(args: argparse.Namespace) -> int:
                 w.writerow([f"{t:.3f}", *row])
 
     if panning:
-        shots = detect_shots_panning(rows, setup.goals, info.width, params)
+        shots = detect_shots_panning(rows, setup.goals, info.width, params, info.height)
     else:
         shots = detect_shots(obs, setup.goals, info.width, params)
     game_id = args.game_id or Path(args.video).stem
