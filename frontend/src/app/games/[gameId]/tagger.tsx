@@ -163,6 +163,19 @@ export function Tagger({ gameId }: { gameId: string }) {
     playerRef.current = player;
   }, []);
   const handlePlayerError = useCallback((message: string) => setError(message), []);
+  // The Drive video failed to load: replace the player with the error, and ask the backend for
+  // Drive's reason (quota exceeded, not shared).
+  const handleDriveLoadError = useCallback(
+    (message: string) => {
+      if (!driveFileId) return;
+      const fileId = driveFileId;
+      setDriveCheck({ fileId, error: message });
+      void checkDriveVideo(fileId).then((reason) => {
+        if (reason) setDriveCheck({ fileId, error: reason });
+      });
+    },
+    [driveFileId],
+  );
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -373,14 +386,8 @@ export function Tagger({ gameId }: { gameId: string }) {
               url={driveStreamUrl(source.fileId)}
               onReady={handlePlayerReady}
               onTime={setCurrentTime}
-              onError={(message) => {
-                // Replace the player with the error, and ask the backend for Drive's reason.
-                const fileId = source.fileId;
-                setDriveCheck({ fileId, error: message });
-                void checkDriveVideo(fileId).then((reason) => {
-                  if (reason) setDriveCheck({ fileId, error: reason });
-                });
-              }}
+              onError={handlePlayerError}
+              onLoadError={handleDriveLoadError}
               loadErrorMessage={DRIVE_LOAD_ERROR}
             />
           )}
