@@ -16,6 +16,7 @@ from .events import load_events, save_events
 from .frames import build_dataset
 from .gemini_events import DEFAULT_MODEL, EVENT_TYPES
 from .goals import load_goals
+from .scoreboard import annotate, board_views, load_board, mark_goals
 from .shots import ShotParams, detect_shots, detect_shots_panning, shots_to_events
 
 
@@ -62,8 +63,13 @@ def _detect_shots(args: argparse.Namespace) -> int:
         shots = detect_shots_panning(rows, setup.goals, info.width, params)
     else:
         shots = detect_shots(obs, setup.goals, info.width, params)
+    if args.scoreboard:
+        views = board_views(args.video, load_board(args.scoreboard))
+        n = mark_goals(shots, views)
+        print(f"scoreboard shown {len(views)} times, after {n} shots", file=sys.stderr)
     game_id = args.game_id or Path(args.video).stem
     events = shots_to_events(shots, game_id, setup)
+    annotate(events, shots)
 
     out = args.out or str(Path(args.video).with_suffix(".events.json"))
     save_events(events, out)
@@ -187,6 +193,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--imgsz", type=int, default=1280, help="YOLO inference size (default %(default)s)"
     )
     d.add_argument("--track-csv", help="also write the raw ball track for debugging")
+    d.add_argument(
+        "--scoreboard",
+        help='board.json {"ref_time_s": s, "box": [x1, y1, x2, y2]}: note shots the camera '
+        "followed by turning to the scoreboard (goal?)",
+    )
     d.add_argument(
         "--shot-speed",
         type=float,

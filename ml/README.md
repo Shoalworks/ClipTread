@@ -148,6 +148,30 @@ the ball, so the ball finder is still the bottleneck. Speeds are in
 reference-frame widths, not metres, and perspective across the pool is
 ignored.
 
+### Goals from the scoreboard (`--scoreboard`)
+
+Whoever films often turns the camera to the scoreboard a few seconds after a
+goal. `--scoreboard board.json` finds those views (SIFT features of the board
+from one reference frame, checked with a homography) and notes the last shot
+released 3 to 10 s before each view: "scoreboard shown 6.2s later (goal?)".
+Views with no shot before them (a glance at the clock, the end of a period)
+mark nothing. The event type stays `shot`, and a reviewer confirms the goal.
+
+```json
+{"ref_time_s": 194.0, "box": [392, 50, 572, 220]}
+```
+
+`box` is the board in full-resolution pixels of the frame at `ref_time_s`.
+
+| Game | Use | Board views | Goals noted | Wrong |
+|---|---|---|---|---|
+| game-a, 22:00-29:00 | tuning | 6 (5 goals, end of quarter) | 5/5 | 0 |
+| game-b, 10:00-20:00 | held out | 6 (5 goals, live play) | 3/5 | 0 |
+
+The two game-b goals left out have board views, but the colour ball finder
+found no shot before them. Reading the score would also give the scoring
+team; at 960 px wide the digits are too small for a stock OCR model.
+
 ## Extracting frames for labelling
 
 `extract-frames` saves one JPEG every N seconds (default 2) from each game
