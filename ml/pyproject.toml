@@ -17,6 +17,10 @@ players = [
 # Trained ball detector (yolo_ball.py, scripts/train_ball.py). Install a CUDA build of
 # torch separately first (see README), or pip pulls the CPU one.
 yolo = ["ultralytics>=8.3"]
+# Download game film (fetch.py). Run on your own computer; needs ffmpeg on PATH.
+fetch = ["yt-dlp>=2025.1"]
+# Optional Gemini second opinion on events (gemini_events.py). Needs GEMINI_API_KEY.
+gemini = ["google-genai>=1.30"]
 
 [dependency-groups]
 dev = [
