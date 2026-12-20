@@ -17,6 +17,11 @@ uv run python -m cliptread_ml score data/game.possession.events.json labels.json
     --type turnover --tolerance 3 --offset 0 -v
 ```
 
+`process_game` runs all of this as its `play` stage, reusing the camera
+homographies from its ball stage, and writes `play.events.json` and
+`possession.json` (see [`docs/results-folder.md`](../docs/results-folder.md)).
+Add `reentry` corner zones to goals.json to get exclusions too.
+
 `--views` caches what the camera saw, so re-running with other settings or
 other shots takes a second. `goals.json` needs `ref_time_s` for each goal (the
 panning-camera format from shot detection) and `switch_ends_at_s` for half time.

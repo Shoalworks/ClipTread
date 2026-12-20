@@ -106,3 +106,24 @@ def test_views_csv_round_trip(tmp_path):
     path = tmp_path / "v.csv"
     save_views(s, path, ["left", "right"])
     assert load_views(path) == s
+
+
+def test_views_from_homographies_project_each_goal_centre():
+    import numpy as np
+
+    from cliptread_ml.possession import views_from_homographies
+
+    setup = GoalSetup(
+        [
+            GoalZone("left", 90, 0, 110, 10, "home", 0.0),
+            GoalZone("right", 890, 0, 910, 10, "away", 0.0),
+        ]
+    )
+    times = np.arange(0, 2, 0.1)
+    homs = np.tile(np.eye(3), (len(times), 2, 1, 1))
+    homs[:, 0, 0, 2] = -50.0  # frame -> reference shifts x by -50, so the goal sits 50 px right
+    homs[5:, 1] = np.nan  # right goal not matched after 0.5 s
+    v = views_from_homographies(times, homs, setup, 1000, every_s=0.5)
+    assert [s.time_s for s in v] == [0.0, 0.5, 1.0, 1.5]
+    assert v[0].goal_x == (0.15, 0.9)
+    assert v[1].goal_x == (0.15, None)
