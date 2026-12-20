@@ -289,7 +289,7 @@ def load_reviewed(path: str | Path) -> tuple[str, list[Event], list[dict[str, An
     return game_id or (events[0].game_id if events else ""), events, extras
 
 
-def summarize(review: dict[str, Any]) -> dict[str, Any]:
+def summarize(review: dict[str, Any], min_conf: float = 0.5) -> dict[str, Any]:
     """How often the model's call survived review, per field, over the detections reviewed."""
     shots = review.get("shots", [])
     detected = [s for s in shots if s.get("model") is not None]
@@ -310,7 +310,24 @@ def summarize(review: dict[str, Any]) -> dict[str, Any]:
         "kept": len(kept),
         "rejected": len(done) - len(kept),
         "added": sum(1 for s in shots if s.get("model") is None),
-        "kept_unchanged": sum(1 for s in kept if s.get("changed") == []),
+        # The model never guesses a shot type, so setting one doesn't count as a correction.
+        "kept_unchanged": sum(
+            1 for s in kept if s.get("changed") is not None and set(s["changed"]) <= {"shot_type"}
+        ),
+        # Did the confidence separate real shots from false alarms? (kept, rejected) per side.
+        "confident": (
+            sum(1 for s in kept if (s["model"].get("confidence") or 0) >= min_conf),
+            sum(
+                1 for s in done if s not in kept and (s["model"].get("confidence") or 0) >= min_conf
+            ),
+        ),
+        "unsure": (
+            sum(1 for s in kept if (s["model"].get("confidence") or 0) < min_conf),
+            sum(
+                1 for s in done if s not in kept and (s["model"].get("confidence") or 0) < min_conf
+            ),
+        ),
+        "min_conf": min_conf,
         "team_right": same("team"),
         "shooter_right": same("track", "shooter_track"),
         "outcome_guess_right": same("outcome", "outcome_guess"),
@@ -363,8 +380,11 @@ def main(argv: list[str] | None = None) -> int:
     if s["kept"]:
         k = s["kept"]
         print(f"  kept unchanged {s['kept_unchanged']} of {k}")
-        print(f"  team right {s['team_right']} of {k}, shooter track right {s['shooter_right']}")
+        print(f"  team kept {s['team_right']} of {k}, shooter track kept {s['shooter_right']}")
         print(f"  outcome guess right {s['outcome_guess_right']} of {k}")
+    c = s["min_conf"]
+    print(f"  confidence >= {c}: kept {s['confident'][0]}, rejected {s['confident'][1]}")
+    print(f"  confidence <  {c}: kept {s['unsure'][0]}, rejected {s['unsure'][1]}")
     print("  outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(s["outcomes"].items())))
     return 0
 

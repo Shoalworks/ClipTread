@@ -184,6 +184,12 @@ function renderList() {
     if (s.model_free) bits.push("added");
     who.textContent = bits.join(" · ");
     li.append(dot, t, team, who);
+    if (!s.model_free && (s.confidence ?? 0) < 0.5 && r.status === "todo") {
+      const low = document.createElement("span");
+      low.className = "chip"; low.textContent = "low";
+      low.title = "Low confidence: on game A, 5 of 6 such calls were not shots";
+      li.append(low);
+    }
     if (s.team_check && r.status === "todo") {
       const flag = document.createElement("span");
       flag.className = "chip flag"; flag.textContent = "check team";

@@ -200,7 +200,8 @@ def test_summary_counts_what_survived_review(tmp_path, capsys):
     s = summarize(reviewed())
     assert (s["detections"], s["reviewed"], s["kept"], s["rejected"], s["added"]) == (2, 2, 1, 1, 1)
     assert (s["team_right"], s["shooter_right"], s["outcome_guess_right"]) == (1, 1, 1)
-    assert s["kept_unchanged"] == 0
+    assert s["kept_unchanged"] == 0  # cap number changed; shot type alone wouldn't count
+    assert (s["confident"], s["unsure"]) == ((0, 0), (1, 1))
     assert s["outcomes"] == {"goal": 1, "saved": 1}
     path = tmp_path / "r.json"
     path.write_text(json.dumps(reviewed()))
@@ -215,3 +216,12 @@ def test_flags_a_shooter_whose_cap_says_the_other_team(inputs):
     video, events = str(inputs / "clip.mp4"), str(inputs / "clip.events.json")
     data = build_review(video, events, inputs / "r", str(inputs / "assign.json"), clips=False)
     assert [s["team_check"] for s in data["shots"]] == [True, False]
+
+
+def test_summary_ignores_shot_type_and_splits_by_confidence():
+    r = reviewed()
+    r["shots"][0]["changed"] = ["shot_type"]
+    r["shots"][0]["model"]["confidence"] = 0.9
+    s = summarize(r)
+    assert s["kept_unchanged"] == 1
+    assert (s["confident"], s["unsure"]) == ((1, 0), (0, 1))
