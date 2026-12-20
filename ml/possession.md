@@ -146,7 +146,9 @@ exclusions sent to the near side are missed.
 First run, game C 3:45 to 4:32 (tracking is about 6 s per second of video on
 a cloud CPU, so only a 47 s clip): one candidate at 4:05, from corner stays
 4:08 to 4:27 at the left goal. By eye, a white cap swims into the far-left
-corner and waits about 16 s, which looks like a real exclusion. The first
+corner and waits about 16 s; David confirmed it is an ejection, and it is
+recorded in `examples/labels/game-c-exclusions.json` (1 of 1 found, 0 false
+on that clip). The first
 zone, drawn a little right of the corner, found nothing: the stay sat just
 outside it, so zones should be generous along the wall. Team names follow
 the placeholder `defended_by` in the game C goals file, so this call says
