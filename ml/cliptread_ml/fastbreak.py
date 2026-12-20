@@ -59,7 +59,12 @@ class FastBreakParams:
     # goalie caps are red for both teams, so a defending goalie can look like an attacker.
     goalie_m: float = 2.0
     min_open_s: float = 1.0  # the lead must hold this long
-    min_defenders: int = 2  # field defenders in view to call it at all
+    # Game C check: calls with only 2-3 defenders in shot were mostly set play with the
+    # rest of the defence out of frame, so ask for most of the field defence in view.
+    min_defenders: int = 4  # field defenders in view to call it at all
+    # A real break is caught within seconds; a lead held longer than this is a set
+    # attack with defenders off screen (game C: 11-24 s "leads" were all set play).
+    max_open_s: float = 8.0
     before_s: float = 3.0  # look from this long before the camera leaves the old end
     after_s: float = 6.0  # ... until this long after it reaches the new end
     max_gap_s: float = 0.35  # a missed sample doesn't break a lead
@@ -168,7 +173,7 @@ def find_fast_breaks(
                 run = []
         if run and (best is None or run[-1][0] - run[0][0] > best[-1][0] - best[0][0]):
             best = run
-        if not best or best[-1][0] - best[0][0] < p.min_open_s:
+        if not best or not p.min_open_s <= best[-1][0] - best[0][0] <= p.max_open_s:
             continue
         ids = [r[1] for r in best]
         tid = max(set(ids), key=ids.count)

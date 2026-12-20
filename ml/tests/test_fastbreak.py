@@ -53,17 +53,18 @@ def test_scale_from_goal_mouth():
 
 
 def test_attacker_clear_of_every_field_defender_is_a_fast_break():
-    breaker = track(1, "red", lambda t: goal_x_minus(max(4.0, 20 - 2 * (t - 8))))
+    # Seen for 6 s (a shot or the camera ends it), so the lead lasts under max_open_s.
+    breaker = track(1, "red", lambda t: goal_x_minus(max(4.0, 20 - 2 * (t - 8))), t1=14.0)
     chasers = [
         track(2 + i, "white", lambda t, i=i: goal_x_minus(max(8.0, 24 + i - 2 * (t - 8))))
-        for i in range(3)
+        for i in range(4)
     ]
     goalie = track(9, "white", lambda t: goal_x_minus(0.5), role="goalie")
     found = find_fast_breaks(PHASES, [breaker, *chasers, goalie], TEAMS, SETUP, still_camera(), P)
     assert len(found) == 1
     fb = found[0]
     assert (fb.team, fb.track_id, fb.goal) == ("home", 1, 1)
-    assert fb.lead_m >= 4.0 and fb.defenders_seen == 3
+    assert fb.lead_m >= 4.0 and fb.defenders_seen == 4
     ev = fast_breaks_to_events(found, "g")
     assert ev[0].type == "fast_break" and ev[0].team == "home"
 
@@ -83,9 +84,9 @@ def test_red_capped_goalie_in_the_mouth_is_not_an_attacker():
 
 
 def test_goalie_and_defender_in_the_mouth_are_not_counted():
-    breaker = track(1, "red", lambda t: goal_x_minus(6.0))
+    breaker = track(1, "red", lambda t: goal_x_minus(6.0), t1=14.0)
     in_mouth = track(2, "white", lambda t: goal_x_minus(1.0))  # no role, but at the goal
-    behind = [track(3 + i, "white", lambda t, i=i: goal_x_minus(10.0 + i)) for i in range(2)]
+    behind = [track(3 + i, "white", lambda t, i=i: goal_x_minus(10.0 + i)) for i in range(4)]
     found = find_fast_breaks(PHASES, [breaker, in_mouth, *behind], TEAMS, SETUP, still_camera(), P)
     assert len(found) == 1 and found[0].track_id == 1
 
@@ -105,3 +106,16 @@ def test_unmatched_frames_are_skipped():
     breaker = track(1, "red", lambda t: goal_x_minus(5.0))
     two = [track(2 + i, "white", lambda t, i=i: goal_x_minus(15.0 + i)) for i in range(2)]
     assert find_fast_breaks(PHASES, [breaker, *two], TEAMS, SETUP, homs, P) == []
+
+
+def test_too_few_defenders_or_too_long_a_lead_is_not_a_fast_break():
+    # Only 2 defenders in shot: the rest of the defence is likely out of frame.
+    breaker = track(1, "red", lambda t: goal_x_minus(6.0))
+    two = [track(2 + i, "white", lambda t, i=i: goal_x_minus(12.0 + i)) for i in range(2)]
+    assert find_fast_breaks(PHASES, [breaker, *two], TEAMS, SETUP, still_camera(), P) == []
+    # 4 defenders, but the "lead" holds for the whole 11 s window: set play, not a break.
+    four = [track(2 + i, "white", lambda t, i=i: goal_x_minus(12.0 + i)) for i in range(4)]
+    assert find_fast_breaks(PHASES, [breaker, *four], TEAMS, SETUP, still_camera(), P) == []
+    assert find_fast_breaks(
+        PHASES, [breaker, *four], TEAMS, SETUP, still_camera(), FastBreakParams(max_open_s=30)
+    )

@@ -90,7 +90,7 @@ SCHEMA = "cliptread.results"
 SCHEMA_VERSION = 1
 STAGES = ("ball", "shots", "players", "assign", "play", "overlay")
 # Bump a stage's number when its code changes what it writes, so old results are redone.
-STAGE_VERSIONS = {"ball": 1, "shots": 1, "players": 1, "assign": 1, "play": 2, "overlay": 1}
+STAGE_VERSIONS = {"ball": 1, "shots": 1, "players": 1, "assign": 1, "play": 3, "overlay": 1}
 
 FILES = {
     "manifest": "manifest.json",
