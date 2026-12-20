@@ -43,8 +43,10 @@ The home page shows "Backend is up" when both are running.
    `2027-01-10-vs-boulder`) and press **Open**.
 3. On the game page, pick the game video from your computer, or paste a YouTube
    or Google Drive link. Drive files must be shared as "Anyone with the link" and
-   be .mp4 or .webm; see `frontend/.env.example` for an optional API key that
-   makes Drive playback more reliable. A local file plays straight from your disk: **it is never uploaded**
+   be .mp4 or .webm. The backend streams Drive videos to the player, so it must be
+   running; see `backend/.env.example` for an optional `GOOGLE_API_KEY` that makes
+   large or popular files more reliable. Google can block a file for up to 24 hours
+   after many views; the page says so, and a downloaded copy always works. A local file plays straight from your disk: **it is never uploaded**
    (game footage includes minors). On YouTube, keep game footage **unlisted**,
    not public; private videos can't be embedded. The page remembers each game's
    video link in your browser.
@@ -71,6 +73,22 @@ delete button.
 by default (set `CLIPTREAD_DB_PATH` to change it). `data/` is git-ignored, so
 your tags stay on your machine. The video file stays wherever it is on your
 disk. API details are in [`docs/api.md`](docs/api.md).
+
+## Answer keys for scoring the AI
+
+A game you tag completely, that the AI never trained on, is the answer key for measuring it.
+At the bottom of the tagging page, **Export answer key** saves your tags as
+`<game-id>.labels.json`, in the same format as `ml/examples/labels/`. Set **Tagged from / to**
+to the part you tagged completely; tags and detections outside it are ignored.
+
+```bash
+cd ml && uv run python -m cliptread_ml score data/game.events.json path/to/game.labels.json -v --offset 0
+```
+
+`--offset 0` when the detector ran on the same full video you tagged (the default assumes the
+detections start at `clip_start_s`). Each person's tags live only in their own
+`backend/data/cliptread.db`, so share the exported file. Tag each game with the same rules (for
+example, press S when the ball leaves the hand) and keep answer-key games out of training.
 
 ## Game stats
 
@@ -155,6 +173,38 @@ To cut the reels, install [ffmpeg](https://ffmpeg.org/download.html), copy
 run the file. Each line works in bash, Git Bash and PowerShell (rename it to
 `reels.ps1` for PowerShell). Add `--no-audio` if the video has no sound track,
 and `--out-dir` to change where reels go.
+
+## Shot stats and one-player reels from detected shots
+
+Once the ML pipeline has found shots and linked each to a shooter
+(`detect-shots`, then `cliptread_ml.assign`; see `ml/README.md`), ClipTread
+turns them into a per-player CSV and cuts a highlight reel for one player. If
+you have reviewed the shots, the review page's export (`<game_id>.reviewed.json`)
+is used instead of the raw detections: put it in the same folder as the
+detections, or pass `--reviewed PATH`.
+
+```bash
+cd backend
+uv run python -m app.shot_report_cli stats ../data/game-a.assigned.events.json -o stats.csv
+uv run python -m app.shot_report_cli reel ../data/game-a.assigned.events.json home:7 \
+  --video "D:/film/game-a.mp4"                 # writes highlights/game-a_home_cap07.mp4
+uv run python -m app.shot_report_cli reel ../data/game-a.assigned.events.json t15 \
+  --video "D:/film/game-a.mp4" --dry-run       # print the ffmpeg command only
+```
+
+- The CSV has one line per player: `game_id, team, cap_number, track_id, shots,
+  goals, saved, blocked, missed, unknown, shooting_pct, data`. `data` says
+  whether the numbers come from `reviewed` shots or `raw` detections.
+- A player is a cap number once one is assigned by hand (`home:7`). Until
+  then, a shot stays under the shooter's track id (`t15`), so both commands work
+  on raw detections.
+- Raw outcomes are the detector's guess: "did not reach goal" counts as
+  blocked, "stopped at goal" as saved, and "reached goal" stays `unknown`
+  (goal or save) until reviewed.
+- `reel` needs ffmpeg on PATH and runs it on your machine; the video never
+  leaves it. Options: `--lead-in`/`--tail` seconds around each release
+  (default 4 and 3), `--outcomes goal,saved` to keep only some shots,
+  `--no-audio` for silent film, `-o` for the output file.
 
 ## Claude Code setup (one time per clone)
 

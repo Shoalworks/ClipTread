@@ -6,10 +6,11 @@ Run locally with `uv run fastapi dev` from the backend/ folder.
 import sqlite3
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Path, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Path, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
-from app import store
+from app import drive, store
+from app.answer_key import AnswerKey, build_answer_key
 from app.config import settings
 from app.events import EVENT_TYPES, Event, EventCreate, GameSummary, Source
 from app.stats import GameStats, compute_game_stats
@@ -22,6 +23,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
+
+app.include_router(drive.router)
 
 
 @app.get("/health")
@@ -56,6 +59,23 @@ def list_events(game_id: GameId, db: Db) -> list[Event]:
 def game_stats(game_id: GameId, db: Db, source: Source | None = None) -> GameStats:
     """Team and per-player stats for a game. `source` limits it to human or model tags."""
     return compute_game_stats(game_id, store.list_events(db, game_id), source)
+
+
+@app.get("/games/{game_id}/answer-key")
+def answer_key(
+    game_id: GameId,
+    db: Db,
+    clip_start_s: Annotated[float, Query(ge=0)],
+    clip_end_s: Annotated[float, Query(gt=0)],
+    description: Annotated[str, Query(max_length=1000)] = "",
+) -> AnswerKey:
+    """Human tags in the tagged range, in the label format `cliptread_ml score` reads."""
+    try:
+        return build_answer_key(
+            game_id, store.list_events(db, game_id), clip_start_s, clip_end_s, description
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/games/{game_id}/events", status_code=status.HTTP_201_CREATED)

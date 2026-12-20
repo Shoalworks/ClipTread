@@ -32,3 +32,10 @@ export function formatCap(cap: number | null): string {
 export function describeEvent(type: EventType, team: Team, cap: number | null, time: number) {
   return `${EVENT_LABELS[type]}, ${team} #${formatCap(cap)} at ${formatTime(time)}`;
 }
+
+/** Parse "12:34.5", "1:02:03" or plain seconds ("754.5") into seconds. Null if invalid. */
+export function parseTime(text: string): number | null {
+  const parts = text.trim().split(":");
+  if (parts.length > 3 || parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) return null;
+  return parts.reduce((total, part) => total * 60 + Number(part), 0);
+}
