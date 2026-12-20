@@ -226,18 +226,22 @@ uv run python -m cliptread_ml.trackscore data/capset cap-labels.json \
     data/a08.players.json:a08 data/b18.players.json:b18
 ```
 
-Greedy against Hungarian matching (#21), same cap model, eight clips from three
-games (game A 8:00, 25:00, 32:00; game B 10:00, 18:00, 30:00; game C 8:00,
-25:00), about 890 labelled moments:
+Greedy against Hungarian matching, with #28's box-jump fix, the same cap
+model and the optional untangle pass from #29, on eight clips from three games
+(game A 8:00, 25:00, 32:00; game B 10:00, 18:00, 30:00; game C 8:00, 25:00),
+about 890 labelled moments:
 
 | Matcher | Tracks | Tracks with both colours | Purity | Colour right |
 | --- | --- | --- | --- | --- |
 | greedy | 255 | 52 of 222 | 92.6% | 88.3% |
-| hungarian | 335 | 47 of 215 | 93.4% | 88.2% |
+| hungarian | 230 | 44 of 204 | 93.6% | 89.1% |
+| hungarian + untangle | 230 | 40 of 204 | 94.2% | 90.2% |
 
-Hungarian swaps slightly less but breaks tracks a third more often, and the
-colour a stats page would show is the same. This agrees with keeping greedy as
-the default (#28).
+On the six clips untangle was not tuned on, hungarian has 169 tracks against
+greedy's 194 and 31 against 37 tracks with both colours; untangle trades 4 IDs
+there (all on game C 8:00) and lowers that to 29. Untangle on greedy traded 8
+IDs on the same clips without changing the count. Before #28, hungarian made a
+third more tracks than greedy, which is why greedy became the default again.
 
 ## Goalies (`goalies.py`, optional)
 
