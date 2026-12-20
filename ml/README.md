@@ -190,3 +190,66 @@ game it never trained on. `--conf` and `--imgsz` tune the detector at
 inference; weights (`*.pt`) and `runs/` are git-ignored, never commit them.
 With uv instead of pip: `uv sync --extra yolo` (installs the CPU or default
 torch build; install the CUDA one over it).
+
+## Getting game film from YouTube
+
+Two optional routes. Neither is installed by default.
+
+### Download it and run the local pipeline (yt-dlp)
+
+Run this on your own computer. Cloud machines are usually stopped by YouTube's
+"confirm you're not a bot" sign-in, and the helper never reads browser cookies.
+It needs ffmpeg on PATH.
+
+```bash
+cd ml
+uv sync --extra fetch
+# Neutral game id only: it becomes the file name and the events' game_id.
+uv run python -m cliptread_ml fetch-video "https://www.youtube.com/watch?v=..." \
+    --game-id game-d --cfr 30
+# -> data/videos/game-d.mp4, game-d.cfr30.mp4 and game-d.source.json (all git-ignored)
+uv run python -m cliptread_ml detect-shots data/videos/game-d.cfr30.mp4 --goals goals.json
+```
+
+`--max-height` caps the resolution (default 1080). `--cfr` re-encodes to a
+constant frame rate, which the shot detector needs for correct timestamps.
+
+### Ask Gemini for events (experimental)
+
+`gemini-events` sends a video to Google's Gemini API and writes what it sees as
+schema events (`source: "model"`), so you can compare it with `detect-shots`
+using `score`, or load them for review. It is a second opinion, not ground truth.
+
+```bash
+cd ml
+uv sync --extra gemini
+# Set the key in your shell (see .env.example). PowerShell: $env:GEMINI_API_KEY = "..."
+export GEMINI_API_KEY=...
+
+# Public YouTube link (private and unlisted videos are refused by the API).
+uv run python -m cliptread_ml gemini-events "https://www.youtube.com/watch?v=..." \
+    --game-id game-d --start 600 --end 900 --out data/game-d.gemini.json --raw data/raw.json
+
+# A local file is uploaded to Google first, so it needs --upload. It is deleted
+# from Google once the answer is back.
+uv run python -m cliptread_ml gemini-events data/videos/game-d.mp4 --upload \
+    --game-id game-d --out data/game-d.gemini.json
+
+# Gemini times are full-video times, so score with --offset 0 against that game's labels.
+uv run python -m cliptread_ml score data/game-d.gemini.json labels/game-d.json --offset 0 -v
+```
+
+Options: `--type shot` (repeatable) to ask only for some event types,
+`--home-caps`/`--away-caps` for the cap colours in the prompt (default dark red
+home, white away), `--fps` to sample more than the API's default 1 frame per
+second (fast shots last well under a second), and `--model` or `GEMINI_MODEL`.
+
+Things to know:
+
+- Never commit the key. It is read from `GEMINI_API_KEY` only.
+- Game film shows minors. Only send a video its owner chose to send. On the
+  free tier Google may use what you send to improve its products; a paid key
+  does not.
+- Times are asked for "from the start of the whole video". Check them on the
+  first run with `--start`, since clipped requests might come back in clip time.
+- The free tier allows about 8 hours of YouTube video a day.
