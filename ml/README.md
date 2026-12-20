@@ -190,3 +190,41 @@ game it never trained on. `--conf` and `--imgsz` tune the detector at
 inference; weights (`*.pt`) and `runs/` are git-ignored, never commit them.
 With uv instead of pip: `uv sync --extra yolo` (installs the CPU or default
 torch build; install the CUDA one over it).
+
+## Reviewing shots (`review.py`)
+
+A page that lists every detected shot with a short clip of it, the still at
+release with each swimmer's box and track id, and the shooter `assign.py`
+picked. The reviewer keeps or rejects each shot, sets outcome (goal, saved,
+blocked, missed), shot type, team, shooter track and cap number, adds shots
+the detector missed, and exports the result as JSON. It is one HTML file that
+opens straight from the folder: no server, nothing leaves the computer.
+
+```bash
+# after detect-shots, track_players and assign (see above and players.md)
+uv run python -m cliptread_ml.review build data/clip.mp4 data/clip.assigned.events.json \
+    --assignments data/clip.assign.json --players data/clip.players.json --out data/review
+# open data/review/index.html in Chrome or Edge, review, press Export
+uv run python -m cliptread_ml.review summary ~/Downloads/game-a.reviewed.json
+```
+
+- Give `build` the video the event times refer to, at full quality if you have
+  it: clips are cut from it with ffmpeg (4 s before release, 3 s after, 720p).
+  Without ffmpeg, or with `--no-clips`, the page plays the whole video from the
+  right spot instead. `--assignments` and `--players` are optional; without
+  them the shooter comes from the event notes and the still has no boxes.
+- Keys: Space play, arrows step a frame (Shift: 1 s), Down/Up next/previous
+  shot, Enter keep and next, X not a shot, G/S/B/M outcome, 1-9 shot type,
+  H/V team, C cap number, A add a shot at the current time. The outcome starts
+  as a guess from the detector's notes (dashed) until the reviewer confirms it.
+- Progress stays in the browser between visits. Export downloads
+  `<game_id>.reviewed.json`; Import loads one back, e.g. on another computer.
+- The export's `events` are the kept shots as schema events, with the
+  reviewer's team, cap number and type (`goal` when the outcome is a goal),
+  plus `outcome` and `shot_type`. Rejected detections are left out; added shots
+  have `source: "human"`. `load_reviewed` reads them as `Event`s. Its `shots`
+  list keeps the model's guess next to each review, for training and for
+  `summary`, which counts how often the team, shooter and outcome guess were
+  right.
+- The output folder holds clips and stills of game film, and the export can
+  name players by cap number: keep both in `data/` or another private folder.
