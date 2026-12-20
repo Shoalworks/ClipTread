@@ -105,14 +105,35 @@ one tie, the rule 4 of 7. So `track_players` now keeps each box's vote
 (`box_votes`), and `assign.py` takes the shooter's colour from the votes
 around the release (`colour_window`).
 
+## Goalies (`goalies.py`, optional)
+
+A track that stays in front of one goal is that goal's goalie, and its team is
+the goal's `defended_by` (swapped after `switch_ends_at_s`), not its cap colour.
+
+```bash
+uv run python -m cliptread_ml.track_players data/clip.mp4 --team red=home --team white=away \
+    --goals goals.json --goals-width 960 --overlay data/clip.players.mp4
+```
+
+- Same `goals.json` as `detect-shots`. `--goals-width` scales the boxes when they
+  were drawn on a smaller copy. With `ref_time_s`, each sampled frame is matched
+  to the goal's reference frame (`camera.Registrar`, SIFT off the water) and box
+  centres are mapped there; unmatched frames count as "not near".
+- A goalie: box centre within 0.05 frame widths of the goal box (about 1.5 m when
+  the whole pool is in view) for at least 70% of the track's boxes and at least
+  8 s. One goalie per goal at a time: the closest track (median distance) wins,
+  so a hole set 2 m out loses to the goalie in the mouth; overlaps under 1 s are
+  allowed so a goalie whose ID breaks keeps both pieces.
+- Output: `role: "goalie"`, `goal` and the defending `team`; `cap_colour` keeps
+  what the cap read. The overlay draws goalies with a yellow outer box and
+  `ID GK team`.
+- Not yet checked on game film; thresholds are guesses from pool geometry.
+
 ## Known gaps and guesses
 
-- Goalkeeper caps are red with panels in the team colour: red and dark for the
-  home goalie, red and white for the visitors, ear guards in the team colour.
-  So a goalie's cap reads red (home) whichever team they are on. Mark goalies
-  by hand for now. Planned: a track that stays in front of one goal is that
-  goal's goalie, and its team is the goal's `defended_by` (needs the goal
-  boxes per frame from the camera registration in the shot detector).
+- Goalkeeper caps are red with panels in the team colour, so a goalie's cap
+  reads red (home) whichever team they are on. `--goals` names goalies by
+  position instead (below); without it, mark goalies by hand.
 - A swimmer who leaves the picture during a pan comes back with a new ID. Fixing
   that needs appearance re-identification or cap numbers (phase 3).
 - All thresholds are guesses tuned on one 30 s clip from one game. Both games
