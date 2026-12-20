@@ -1,4 +1,5 @@
-"""Command line: python -m cliptread_ml detect-shots | score | extract-frames (see --help)"""
+"""Command line: python -m cliptread_ml detect-shots | score | extract-frames | fetch-video |
+gemini-events (see --help)"""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from .camera import scan_registered
 from .evaluate import load_labels, score_type
 from .events import load_events, save_events
 from .frames import build_dataset
+from .gemini_events import DEFAULT_MODEL, EVENT_TYPES
 from .goals import load_goals
 from .shots import ShotParams, detect_shots, detect_shots_panning, shots_to_events
 
@@ -121,6 +123,39 @@ def _extract_frames(args: argparse.Namespace) -> int:
     return 0
 
 
+def _fetch_video(args: argparse.Namespace) -> int:
+    from .fetch import fetch_video
+
+    f = fetch_video(args.url, args.game_id, args.out, args.max_height, args.cfr)
+    print(f"{f.width}x{f.height} {f.fps} fps {f.duration_s} s -> {f.path}", file=sys.stderr)
+    return 0
+
+
+def _gemini_events(args: argparse.Namespace) -> int:
+    from .gemini_events import ask_gemini, build_prompt, is_youtube_url, to_events
+
+    if not is_youtube_url(args.source) and not args.upload:
+        print(
+            "Local files are uploaded to Google. Add --upload to confirm this video may be sent.",
+            file=sys.stderr,
+        )
+        return 2
+    prompt = build_prompt(args.home_caps, args.away_caps, args.type, args.start, args.end)
+    data = ask_gemini(args.source, prompt, args.model, args.start, args.end, args.fps)
+    if args.raw:
+        Path(args.raw).write_text(json.dumps(data, indent=2) + "\n")
+    result = to_events(data, args.game_id, args.model)
+    save_events(result.events, args.out)
+    print(result.summary, file=sys.stderr)
+    if result.skipped:
+        print(f"skipped {len(result.skipped)} rows outside the schema", file=sys.stderr)
+    print(f"{len(result.events)} events -> {args.out}", file=sys.stderr)
+    for e in result.events:
+        conf = "" if e.confidence is None else f"conf {e.confidence:.2f}"
+        print(f"  {_mmss(e.time_s)}  {e.type:13} {e.team:4}  {conf}  {e.notes}", file=sys.stderr)
+    return 0
+
+
 def _mmss(t: float) -> str:
     m, s = divmod(t, 60)
     return f"{int(m):02d}:{s:05.2f}"
@@ -198,6 +233,37 @@ def build_parser() -> argparse.ArgumentParser:
     ef.add_argument("--max-width", type=int, help="shrink wider frames to this width")
     ef.add_argument("--quality", type=int, default=92, help="JPEG quality (default %(default)s)")
     ef.set_defaults(func=_extract_frames)
+
+    fv = sub.add_parser(
+        "fetch-video", help="download game film with yt-dlp (run on your own computer)"
+    )
+    fv.add_argument("url", help="video link (YouTube or anything yt-dlp supports)")
+    fv.add_argument("--game-id", required=True, help="neutral id for file names, e.g. game-d")
+    fv.add_argument("--out", default="data/videos", help="folder (default %(default)s)")
+    fv.add_argument(
+        "--max-height", type=int, default=1080, help="highest resolution (default %(default)s)"
+    )
+    fv.add_argument("--cfr", type=float, help="also re-encode to this constant frame rate")
+    fv.set_defaults(func=_fetch_video)
+
+    ge = sub.add_parser(
+        "gemini-events", help="ask Gemini for event timestamps (needs GEMINI_API_KEY)"
+    )
+    ge.add_argument("source", help="public YouTube link, or a local video with --upload")
+    ge.add_argument("--game-id", required=True, help="game_id for the events")
+    ge.add_argument("--out", required=True, help="events JSON to write")
+    ge.add_argument("--upload", action="store_true", help="allow uploading a local file")
+    ge.add_argument("--start", type=float, help="first second to look at")
+    ge.add_argument("--end", type=float, help="last second to look at")
+    ge.add_argument("--fps", type=float, help="frames per second Gemini samples (API default 1)")
+    ge.add_argument(
+        "--type", action="append", choices=EVENT_TYPES, help="only these types (repeatable)"
+    )
+    ge.add_argument("--home-caps", default="dark (red)", help="home cap colour for the prompt")
+    ge.add_argument("--away-caps", default="white", help="away cap colour for the prompt")
+    ge.add_argument("--model", default=DEFAULT_MODEL, help="Gemini model (default %(default)s)")
+    ge.add_argument("--raw", help="also save Gemini's raw JSON answer")
+    ge.set_defaults(func=_gemini_events)
 
     return ap
 

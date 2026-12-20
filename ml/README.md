@@ -29,6 +29,44 @@ uv run pytest
 Other guides: [players.md](players.md) (swimmer tracking and teams),
 [possession.md](possession.md) (possession, turnovers, counterattacks, exclusion plan).
 
+## Process a whole game in one command
+
+`process_game` runs every stage below on one video and writes one results
+folder (events, shots with shooters, swimmer tracks, ball track, overlay
+video). What is in it, for the review page and stats: [`docs/results-folder.md`](../docs/results-folder.md).
+
+```bash
+uv sync --extra players --extra yolo
+uv run python -m cliptread_ml.process_game data/game.mp4 --goals goals.json --game-id game-a \
+    --ball-weights best.pt --cap-model data/cap-model.json
+# -> data/results/game-a/
+```
+
+On the Windows PC with the NVIDIA card, from `ml\` in the venv that has the
+CUDA build of PyTorch (see "Training a ball detector" below), plus
+`pip install rfdetr` for the swimmer detector (then check
+`python -c "import torch; print(torch.cuda.is_available())"` still prints True):
+
+```powershell
+python -m cliptread_ml.process_game data\game-a.mp4 --goals data\game-a.goals.json `
+    --game-id game-a --ball-weights runs\ball\yolo11\weights\best.pt `
+    --cap-model data\cap-model.json
+```
+
+- **Resumes.** Run the same command again after a crash or Ctrl+C and finished
+  stages are skipped. The ball scan, the slowest stage, saves every 5 minutes
+  of video (`--chunk-s`), so at most one chunk is redone.
+- **Reruns only what changed.** Each stage stores a fingerprint of its inputs
+  and settings. Change `--shot-speed` and only shots, shooter linking and the
+  overlay run again; swap the cap model and only tracking onwards. Force one
+  with `--redo players` (later stages follow).
+- Use a neutral `--game-id`; it goes into every event. The default comes from
+  the file name, which often has school names in it.
+- Without `--ball-weights` the colour ball finder (`water`) is used.
+- The overlay is H.264 (plays in a browser) when `ffmpeg` is on PATH, else
+  OpenCV's mp4v. `--no-overlay` skips it.
+- Convert phone video to constant frame rate first (see below).
+
 ## Shot detection (first version)
 
 Rule-based shot candidates from a ball track, written as events that follow
@@ -193,3 +231,104 @@ game it never trained on. `--conf` and `--imgsz` tune the detector at
 inference; weights (`*.pt`) and `runs/` are git-ignored, never commit them.
 With uv instead of pip: `uv sync --extra yolo` (installs the CPU or default
 torch build; install the CUDA one over it).
+
+## Reviewing shots (`review.py`)
+
+A page that lists every detected shot with a short clip of it, the still at
+release with each swimmer's box and track id, and the shooter `assign.py`
+picked. The reviewer keeps or rejects each shot, sets outcome (goal, saved,
+blocked, missed), shot type, team, shooter track and cap number, adds shots
+the detector missed, and exports the result as JSON. It is one HTML file that
+opens straight from the folder: no server, nothing leaves the computer.
+
+```bash
+# after detect-shots, track_players and assign (see above and players.md)
+uv run python -m cliptread_ml.review build data/clip.mp4 data/clip.assigned.events.json \
+    --assignments data/clip.assign.json --players data/clip.players.json --out data/review
+# open data/review/index.html in Chrome or Edge, review, press Export
+uv run python -m cliptread_ml.review summary ~/Downloads/game-a.reviewed.json
+```
+
+- Give `build` the video the event times refer to, at full quality if you have
+  it: clips are cut from it with ffmpeg (4 s before release, 3 s after, 720p).
+  Without ffmpeg, or with `--no-clips`, the page plays the whole video from the
+  right spot instead. `--assignments` and `--players` are optional; without
+  them the shooter comes from the event notes and the still has no boxes.
+- Keys: Space play, arrows step a frame (Shift: 1 s), Down/Up next/previous
+  shot, Enter keep and next, X not a shot, G/S/B/M outcome, 1-9 shot type,
+  H/V team, C cap number, A add a shot at the current time. The outcome starts
+  as a guess from the detector's notes (dashed) until the reviewer confirms it.
+- Progress stays in the browser between visits. Export downloads
+  `<game_id>.reviewed.json`; Import loads one back, e.g. on another computer.
+- The export's `events` are the kept shots as schema events, with the
+  reviewer's team, cap number and type (`goal` when the outcome is a goal),
+  plus `outcome` and `shot_type`. Rejected detections are left out; added shots
+  have `source: "human"`. `load_reviewed` reads them as `Event`s. Its `shots`
+  list keeps the model's guess next to each review, for training and for
+  `summary`, which counts how often the team, shooter and outcome guess were
+  right.
+- The output folder holds clips and stills of game film, and the export can
+  name players by cap number: keep both in `data/` or another private folder.
+
+## Getting game film from YouTube
+
+Two optional routes. Neither is installed by default.
+
+### Download it and run the local pipeline (yt-dlp)
+
+Run this on your own computer. Cloud machines are usually stopped by YouTube's
+"confirm you're not a bot" sign-in, and the helper never reads browser cookies.
+It needs ffmpeg on PATH.
+
+```bash
+cd ml
+uv sync --extra fetch
+# Neutral game id only: it becomes the file name and the events' game_id.
+uv run python -m cliptread_ml fetch-video "https://www.youtube.com/watch?v=..." \
+    --game-id game-d --cfr 30
+# -> data/videos/game-d.mp4, game-d.cfr30.mp4 and game-d.source.json (all git-ignored)
+uv run python -m cliptread_ml detect-shots data/videos/game-d.cfr30.mp4 --goals goals.json
+```
+
+`--max-height` caps the resolution (default 1080). `--cfr` re-encodes to a
+constant frame rate, which the shot detector needs for correct timestamps.
+
+### Ask Gemini for events (experimental)
+
+`gemini-events` sends a video to Google's Gemini API and writes what it sees as
+schema events (`source: "model"`), so you can compare it with `detect-shots`
+using `score`, or load them for review. It is a second opinion, not ground truth.
+
+```bash
+cd ml
+uv sync --extra gemini
+# Set the key in your shell (see .env.example). PowerShell: $env:GEMINI_API_KEY = "..."
+export GEMINI_API_KEY=...
+
+# Public YouTube link (private and unlisted videos are refused by the API).
+uv run python -m cliptread_ml gemini-events "https://www.youtube.com/watch?v=..." \
+    --game-id game-d --start 600 --end 900 --out data/game-d.gemini.json --raw data/raw.json
+
+# A local file is uploaded to Google first, so it needs --upload. It is deleted
+# from Google once the answer is back.
+uv run python -m cliptread_ml gemini-events data/videos/game-d.mp4 --upload \
+    --game-id game-d --out data/game-d.gemini.json
+
+# Gemini times are full-video times, so score with --offset 0 against that game's labels.
+uv run python -m cliptread_ml score data/game-d.gemini.json labels/game-d.json --offset 0 -v
+```
+
+Options: `--type shot` (repeatable) to ask only for some event types,
+`--home-caps`/`--away-caps` for the cap colours in the prompt (default dark red
+home, white away), `--fps` to sample more than the API's default 1 frame per
+second (fast shots last well under a second), and `--model` or `GEMINI_MODEL`.
+
+Things to know:
+
+- Never commit the key. It is read from `GEMINI_API_KEY` only.
+- Game film shows minors. Only send a video its owner chose to send. On the
+  free tier Google may use what you send to improve its products; a paid key
+  does not.
+- Times are asked for "from the start of the whole video". Check them on the
+  first run with `--start`, since clipped requests might come back in clip time.
+- The free tier allows about 8 hours of YouTube video a day.

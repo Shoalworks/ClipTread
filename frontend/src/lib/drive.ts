@@ -1,4 +1,5 @@
-// Google Drive video links: parse the file id and build a URL a <video> element can stream.
+// Google Drive video links: parse the file id and stream the file through the backend.
+import { API_URL } from "./api";
 
 const FILE_ID = /^[A-Za-z0-9_-]{20,}$/;
 
@@ -23,18 +24,36 @@ export function parseDriveId(input: string): string | null {
 }
 
 /**
- * A URL that streams the file's bytes into a <video> element. The file must be shared as
- * "Anyone with the link".
- *
- * With NEXT_PUBLIC_GOOGLE_API_KEY set this uses the Drive API, which supports seeking reliably.
- * Without it, it falls back to Drive's direct download link, which works for many files but
- * Google can block (e.g. too many views of one file in a day).
+ * URL of the backend endpoint that streams the file into a <video> element. The browser can't
+ * play Drive files directly (Drive refuses cross-site requests), so the backend fetches them.
+ * The file must be shared as "Anyone with the link".
  */
 export function driveStreamUrl(fileId: string): string {
-  const id = encodeURIComponent(fileId);
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_API_KEY;
-  if (apiKey) {
-    return `https://www.googleapis.com/drive/v3/files/${id}?alt=media&key=${encodeURIComponent(apiKey)}`;
+  return `${API_URL}/drive/${encodeURIComponent(fileId)}/video`;
+}
+
+/**
+ * Start the same request the player makes (Range bytes=0-) and read only the status, since
+ * Drive can serve a tiny range of a quota-blocked file yet refuse the full one. Returns null if
+ * Drive will serve it, or a message saying why not (quota exceeded, not shared, backend down),
+ * so the page can show it instead of a player that spins forever.
+ */
+export async function checkDriveVideo(fileId: string): Promise<string | null> {
+  let res: Response;
+  try {
+    res = await fetch(driveStreamUrl(fileId), { headers: { Range: "bytes=0-" } });
+  } catch {
+    return `Backend not reachable at ${API_URL}. Start it to play Google Drive videos.`;
   }
-  return `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`;
+  if (res.ok) {
+    await res.body?.cancel();
+    return null;
+  }
+  try {
+    const body = (await res.json()) as { detail?: unknown };
+    if (typeof body.detail === "string") return body.detail;
+  } catch {
+    // Not JSON; fall through to the generic message.
+  }
+  return `Could not load this Google Drive video (HTTP ${res.status}).`;
 }

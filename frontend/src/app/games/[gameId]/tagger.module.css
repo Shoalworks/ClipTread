@@ -254,3 +254,55 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.videoError {
+  padding: 1.5rem;
+  text-align: center;
+  color: #fecaca;
+  line-height: 1.5;
+}
+
+.exportBox {
+  margin-top: 2rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.exportBox h2 {
+  margin-top: 0;
+}
+
+.exportRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.exportRow button {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid #94a3b8;
+  border-radius: 0.375rem;
+  background: #fff;
+  cursor: pointer;
+}
+
+.grow {
+  display: flex;
+  flex: 1;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.grow input {
+  flex: 1;
+}
+
+.exportRow .exportButton {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: #fff;
+}

@@ -21,7 +21,7 @@ Outputs go next to the video (`clip.players.json`) and never into git.
 | Detect | `swimmers.py` | COCO-pretrained RF-DETR, people only, score 0.2 and up. Keeps a box only if most of the ring around it is pool water, which drops the bench, referees and crowd. Keeps one box per swimmer: drops a head box inside a body box, and splits a box drawn around two swimmers side by side. |
 | Cap colour | `caps.py` | In each box, ignores water, finds the biggest cap-sized red, white or dark blob (splash is bigger, so it is skipped), and votes once per frame. A track's colour is the weighted majority; red counts double because red caps carry white numbers. |
 | Camera | `motion.py` | ORB corners plus a RANSAC similarity fit give the pan and zoom between sampled frames. |
-| Track | `tracking.py` | ByteTrack-style: move last boxes by the camera motion and each swimmer's velocity (centre only, box size is not motion), match confident boxes first, then weak ones. A track whose cap colour is settled pays a penalty to take a box of the other colour. |
+| Track | `tracking.py` | ByteTrack-style: move each track by the camera motion and a constant-velocity Kalman filter on its centre (box size is smoothed apart, it is not motion), then match confident boxes first, then weak ones, with one Hungarian assignment per frame. The cost is the distance to the prediction in the filter's uncertainty (gated), box overlap, a penalty for the other cap colour once a track's colour is settled, and a head-region colour histogram. `--matcher greedy` runs the first version (greedy overlap, centre-only velocity) for A/B. |
 | Join | `tracking.py` | After the whole clip, `stitch_tracks` joins a track that ended to one that started within 3 s at the same camera-corrected spot, if the cap colours don't conflict. Each join is listed in `joined_at_s`. |
 | Pipeline | `track_players.py` | Samples every 6th frame (10 fps at 59.94), writes the JSON, then draws the overlay from the final tracks. |
 
@@ -49,6 +49,56 @@ Cap colour is right on about 12 of the 17 tracks on the 30 s clip, judged by
 eye from one crop per track. Caps are only 10 to 15 pixels wide at 1080p, so
 the colour vote is noisy; tracking caps directly was tried and dropped for
 the same reason.
+
+## ID swaps when swimmers cross
+
+IDs swapped when two swimmers passed each other, also across teams. Without
+hand-labelled IDs there are two ways to measure it:
+
+- `swapsim.py`: synthetic crossings with known truth. Pairs of swimmers cross
+  at random angles (half of them same team), with noisy boxes, head-only
+  boxes, misses, the far swimmer hidden or boxed together with the near one,
+  a panning camera, 80%-right colour votes and an appearance vector. Every
+  number in it is a guess; it shows whether a change helps on crossings.
+- `swapcheck.py`: proxy counts on a real players JSON. Crossings (centres
+  within 0.8 box heights), crossings after which each track heads the way the
+  other one did ("head_sw") or the clear cap colours exchange ("col_sw"),
+  crossings where a track ends ("ended"), and colour flips.
+
+```bash
+uv run python -m cliptread_ml.swapsim                    # synthetic table below
+uv run python -m cliptread_ml.track_players data/clip.mp4 --matcher greedy \
+    --out data/clip.greedy.players.json
+uv run python -m cliptread_ml.track_players data/clip.mp4 \
+    --out data/clip.hungarian.players.json --overlay data/clip.hungarian.mp4
+uv run python -m cliptread_ml.swapcheck data/clip.greedy.players.json \
+    data/clip.hungarian.players.json --list
+```
+
+Synthetic benchmark, 50 scenes of 8 swimmers in 4 crossing pairs, 12 s at
+10 fps, after stitching. "Swaps": a track moved to another swimmer and stayed
+there 5 boxes or more. "Blips": every change of swimmer, including one box
+taken from a neighbour while one's own swimmer is hidden. "idsw" is the MOT
+ID switch count, "frags" extra tracks per swimmer.
+
+| Tracker | Swaps | Blips | idsw | Frags | Tracks (400 swimmers) |
+| --- | --- | --- | --- | --- | --- |
+| greedy (first version) | 158 | 567 | 608 | 232 | 480 |
+| Hungarian + Kalman | 12 | 505 | 524 | 13 | 401 |
+| Hungarian + Kalman + appearance | 6 | 383 | 405 | 8 | 400 |
+
+Most of the gain is the Kalman filter carrying each swimmer's motion through
+the frames where one is hidden, and the joint assignment. A cost for leaving
+things unmatched stops a hidden swimmer's track from being forced onto a
+neighbour. Dropping box overlap from the cost when tracks overlap was tried
+and made it worse. The appearance weight helps more the higher it is on
+synthetic data (2 swaps at weight 2), but synthetic appearance is cleaner than
+real HSV histograms, so the default stays at 0.5; `--appearance-weight 0`
+turns it off. On the same synthetic runs `swapcheck` ranks the trackers the
+same way (head_sw 29 vs 1, ended 37 vs 3), but it finds only about one in
+five true swaps, mostly those at wide crossing angles: use it to compare runs,
+not as a swap count. Not yet run on film: compare both matchers on the 30 s
+and 60 s clips and check the listed crossings by eye.
 
 ## Learned cap colour (optional)
 
@@ -105,22 +155,44 @@ one tie, the rule 4 of 7. So `track_players` now keeps each box's vote
 (`box_votes`), and `assign.py` takes the shooter's colour from the votes
 around the release (`colour_window`).
 
+## Goalies (`goalies.py`, optional)
+
+A track that stays in front of one goal is that goal's goalie, and its team is
+the goal's `defended_by` (swapped after `switch_ends_at_s`), not its cap colour.
+
+```bash
+uv run python -m cliptread_ml.track_players data/clip.mp4 --team red=home --team white=away \
+    --goals goals.json --goals-width 960 --overlay data/clip.players.mp4
+```
+
+- Same `goals.json` as `detect-shots`. `--goals-width` scales the boxes when they
+  were drawn on a smaller copy. With `ref_time_s`, each sampled frame is matched
+  to the goal's reference frame (`camera.Registrar`, SIFT off the water) and box
+  centres are mapped there; unmatched frames count as "not near".
+- A goalie: box centre within 0.05 frame widths of the goal box (about 1.5 m when
+  the whole pool is in view) for at least 70% of the track's boxes and at least
+  8 s. One goalie per goal at a time: the closest track (median distance) wins,
+  so a hole set 2 m out loses to the goalie in the mouth; overlaps under 1 s are
+  allowed so a goalie whose ID breaks keeps both pieces.
+- Output: `role: "goalie"`, `goal` and the defending `team`; `cap_colour` keeps
+  what the cap read. The overlay draws goalies with a yellow outer box and
+  `ID GK team`.
+- Not yet checked on game film; thresholds are guesses from pool geometry.
+
 ## Known gaps and guesses
 
-- Goalkeeper caps are red with panels in the team colour: red and dark for the
-  home goalie, red and white for the visitors, ear guards in the team colour.
-  So a goalie's cap reads red (home) whichever team they are on. Mark goalies
-  by hand for now. Planned: a track that stays in front of one goal is that
-  goal's goalie, and its team is the goal's `defended_by` (needs the goal
-  boxes per frame from the camera registration in the shot detector).
+- Goalkeeper caps are red with panels in the team colour, so a goalie's cap
+  reads red (home) whichever team they are on. `--goals` names goalies by
+  position instead (below); without it, mark goalies by hand.
 - A swimmer who leaves the picture during a pan comes back with a new ID. Fixing
   that needs appearance re-identification or cap numbers (phase 3).
 - All thresholds are guesses tuned on one 30 s clip from one game. Both games
   so far are red against white; a dark or blue cap team will need the `dark`
   colour or a new one checked.
-- Some IDs still jump from one swimmer to another when two cross, about 10
-  red/white flips per 30 s. Appearance features (a small re-ID model) are the
-  usual next step.
+- Some IDs jumped from one swimmer to another when two crossed, about 10
+  red/white flips per 30 s with the greedy matcher. The Hungarian + Kalman
+  matcher cuts lasting swaps by about 90% on synthetic crossings (see above);
+  real film still to measure. A small re-ID model is the next step if not.
 - Next step to measure properly: hand-label IDs on a 30 s clip, then count
   ID switches and misses (MOTA/IDF1) per change.
 

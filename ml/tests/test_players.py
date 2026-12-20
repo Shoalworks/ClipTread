@@ -4,12 +4,13 @@ import json
 
 import cv2
 import numpy as np
+import pytest
 
 from cliptread_ml.caps import cap_colour, cap_vote
 from cliptread_ml.motion import IDENTITY, CameraMotion, warp_box
 from cliptread_ml.swimmers import Box, dedupe_boxes, find_swimmers, water_around, water_mask
 from cliptread_ml.track_players import main, track_video
-from cliptread_ml.tracking import StitchParams, Tracker, TrackParams, stitch_tracks
+from cliptread_ml.tracking import MATCHERS, StitchParams, Tracker, TrackParams, stitch_tracks
 
 POOL_BGR = (200, 170, 40)  # cyan-blue water
 DECK_BGR = (225, 225, 225)
@@ -99,9 +100,10 @@ def test_camera_motion_recovers_a_pan():
     )
 
 
-def test_tracker_keeps_ids_through_a_pan_and_a_gap():
+@pytest.mark.parametrize("matcher", MATCHERS)
+def test_tracker_keeps_ids_through_a_pan_and_a_gap(matcher):
     shift = np.array([[1.0, 0, -60], [0, 1.0, 0]])  # camera pans 60 px
-    tr = Tracker(TrackParams(max_misses=3))
+    tr = Tracker(TrackParams(max_misses=3, matcher=matcher))
     tr.update(0, [Box(100, 100, 130, 130, 0.9), Box(300, 100, 330, 130, 0.9)])
     tr.update(1, [Box(40, 100, 70, 130, 0.9), Box(240, 100, 270, 130, 0.9)], shift)
     tr.update(2, [Box(240, 100, 270, 130, 0.9)])  # first swimmer hidden for a frame
@@ -111,16 +113,18 @@ def test_tracker_keeps_ids_through_a_pan_and_a_gap():
     assert [len(t.observations) for t in tracks] == [3, 4]
 
 
-def test_tracker_ends_lost_tracks():
-    tr = Tracker(TrackParams(max_misses=1))
+@pytest.mark.parametrize("matcher", MATCHERS)
+def test_tracker_ends_lost_tracks(matcher):
+    tr = Tracker(TrackParams(max_misses=1, matcher=matcher))
     tr.update(0, [Box(100, 100, 130, 130, 0.9)])
     tr.update(1, [])
     tr.update(2, [])
     assert tr.active == [] and len(tr.finished) == 1
 
 
-def test_stitch_joins_a_broken_track_after_a_pan():
-    tr = Tracker(TrackParams(max_misses=1))
+@pytest.mark.parametrize("matcher", MATCHERS)
+def test_stitch_joins_a_broken_track_after_a_pan(matcher):
+    tr = Tracker(TrackParams(max_misses=1, matcher=matcher))
     for i in range(3):
         tr.update(i * 6, [Box(100, 100, 130, 130, 0.9)])
     for i in range(3, 6):
@@ -138,8 +142,9 @@ def test_stitch_joins_a_broken_track_after_a_pan():
     assert len(far) == 2
 
 
-def test_stitch_never_joins_different_cap_colours():
-    tr = Tracker(TrackParams(max_misses=0, settled_votes=2))
+@pytest.mark.parametrize("matcher", MATCHERS)
+def test_stitch_never_joins_different_cap_colours(matcher):
+    tr = Tracker(TrackParams(max_misses=0, settled_votes=2, matcher=matcher))
     for i in range(3):
         tr.update(i, [Box(100, 100, 130, 130, 0.9)], labels=["red"])
     tr.update(3, [])
@@ -149,8 +154,9 @@ def test_stitch_never_joins_different_cap_colours():
     assert len(joined) == 2
 
 
-def test_cap_colour_keeps_ids_when_swimmers_cross():
-    p = TrackParams(settled_votes=2, settled_share=0.7, min_iou=0.05)
+@pytest.mark.parametrize("matcher", MATCHERS)
+def test_cap_colour_keeps_ids_when_swimmers_cross(matcher):
+    p = TrackParams(settled_votes=2, settled_share=0.7, min_iou=0.05, matcher=matcher)
     tr = Tracker(p)
     red, white = Box(100, 100, 130, 130, 0.9), Box(150, 100, 180, 130, 0.9)
     for i in range(3):

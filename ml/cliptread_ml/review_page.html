@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ClipTread shot review</title>
+<style>
+  :root { --bg:#0f1720; --panel:#17212d; --line:#2a3a4c; --text:#e6edf3; --dim:#8ba0b5;
+          --accent:#f5c518; --ok:#3fb950; --bad:#f85149; --home:#e5534b; --away:#f0f0f0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text);
+         display:grid; grid-template-columns:260px 1fr 340px; height:100vh; }
+  aside, main, section { overflow:auto; }
+  aside { border-right:1px solid var(--line); }
+  section { border-left:1px solid var(--line); padding:12px 14px; }
+  header { padding:10px 12px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:15px; margin:0 0 4px; }
+  .dim { color:var(--dim); font-size:12px; }
+  .bar { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  button { background:#223142; color:var(--text); border:1px solid var(--line); border-radius:6px;
+           padding:5px 9px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--dim); }
+  button.on { background:var(--accent); color:#111; border-color:var(--accent); font-weight:600; }
+  button.guess { border:1px dashed var(--accent); }
+  button.keep.on { background:var(--ok); border-color:var(--ok); }
+  button.reject.on { background:var(--bad); border-color:var(--bad); color:#fff; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { padding:7px 12px; border-bottom:1px solid var(--line); cursor:pointer; display:flex;
+       gap:8px; align-items:center; }
+  li.cur { background:#22344a; }
+  li .t { font-variant-numeric:tabular-nums; width:62px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--dim); flex:none; }
+  .dot.kept { background:var(--ok); } .dot.rejected { background:var(--bad); }
+  .chip { font-size:11px; padding:1px 6px; border-radius:9px; background:#223142; }
+  .chip.home { background:var(--home); color:#fff; } .chip.away { background:var(--away); color:#111; }
+  main { padding:12px; display:flex; flex-direction:column; gap:10px; }
+  video, img.still { width:100%; max-height:58vh; background:#000; border-radius:6px; object-fit:contain; }
+  img.still { max-height:46vh; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--dim);
+       margin:14px 0 6px; }
+  h2:first-child { margin-top:0; }
+  input[type=number], textarea, select { background:#0b121a; color:var(--text);
+       border:1px solid var(--line); border-radius:6px; padding:5px 7px; font:inherit; }
+  input[type=number] { width:70px; }
+  textarea { width:100%; height:56px; resize:vertical; }
+  kbd { background:#223142; border:1px solid var(--line); border-radius:4px; padding:0 4px;
+        font-size:11px; }
+  .keys { font-size:12px; color:var(--dim); line-height:1.9; }
+  .why { font-size:12px; color:var(--dim); white-space:pre-wrap; }
+  .empty { padding:40px; color:var(--dim); }
+</style>
+</head>
+<body>
+<aside>
+  <header>
+    <h1>Shot review</h1>
+    <div class="dim" id="game"></div>
+    <div class="dim" id="progress"></div>
+    <div class="bar">
+      <button id="export" title="Download the corrections as JSON">Export</button>
+      <button id="import" title="Load an earlier export to keep going">Import</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
+    <div class="bar">
+      <select id="sort" title="Order of the list">
+        <option value="time">By time</option>
+        <option value="conf">Lowest confidence first</option>
+        <option value="todo">Not reviewed first</option>
+      </select>
+    </div>
+  </header>
+  <ul id="list"></ul>
+</aside>
+
+<main id="main">
+  <video id="video" controls muted preload="auto"></video>
+  <div class="row">
+    <button id="replay" title="Back to the start of the clip">Replay <kbd>Q</kbd></button>
+    <button id="torelease" title="Pause on the release">Release <kbd>E</kbd></button>
+    <label class="dim"><input type="checkbox" id="loop" checked> loop</label>
+    <label class="dim">speed
+      <select id="speed"><option>0.25</option><option>0.5</option><option selected>1</option></select>
+    </label>
+    <label class="dim"><input type="checkbox" id="sound"> sound</label>
+    <span class="dim" id="clock"></span>
+  </div>
+  <img class="still" id="still" alt="release frame with swimmer boxes and track ids">
+  <div class="dim" id="stillnote">Release frame: shooter's box in yellow, ball circled in green, numbers are track ids.</div>
+</main>
+
+<section id="form">
+  <h2>Is it a shot?</h2>
+  <div class="row">
+    <button class="keep" id="keep">Keep <kbd>Enter</kbd></button>
+    <button class="reject" id="reject">Not a shot <kbd>X</kbd></button>
+    <button id="todo" title="Mark as not reviewed">Undo</button>
+  </div>
+  <h2>Outcome</h2>
+  <div class="row" id="outcomes"></div>
+  <h2>Shot type</h2>
+  <div class="row" id="types"></div>
+  <h2>Team</h2>
+  <div class="row" id="teams"></div>
+  <h2>Shooter</h2>
+  <div class="row">
+    <select id="track" title="Track id from the still"></select>
+    <label class="dim">cap # <input type="number" id="cap" min="1" max="99" placeholder="?"></label>
+  </div>
+  <div class="why" id="shooterwhy"></div>
+  <h2>Notes</h2>
+  <textarea id="notes" placeholder="Anything else, e.g. lob, skip shot, hit the post"></textarea>
+  <h2>Model</h2>
+  <div class="why" id="modelwhy"></div>
+  <h2>Missed one?</h2>
+  <button id="add" title="Add a shot at the current video time">Add shot here <kbd>A</kbd></button>
+  <h2>Keys</h2>
+  <div class="keys">
+    <kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> one frame · <kbd>Shift</kbd>+arrows 1 s<br>
+    <kbd>↓</kbd><kbd>↑</kbd> next/previous shot · <kbd>Enter</kbd> keep and next · <kbd>X</kbd> not a shot<br>
+    <kbd>G</kbd> goal · <kbd>S</kbd> saved · <kbd>B</kbd> blocked · <kbd>M</kbd> missed<br>
+    <kbd>1</kbd>–<kbd>9</kbd> shot type · <kbd>H</kbd> home · <kbd>V</kbd> away · <kbd>C</kbd> cap number
+  </div>
+</section>
+
+<script>
+"use strict";
+const DATA = __DATA__;
+const KEY = "cliptread-review:" + DATA.game_id + ":" + DATA.video;
+const $ = (id) => document.getElementById(id);
+const video = $("video");
+
+// One review per shot. Added shots carry their own clip info and no model guess.
+let state = load() || { reviews: {}, added: [] };
+for (const s of DATA.shots) if (!state.reviews[s.id]) state.reviews[s.id] = fresh(s);
+let cur = 0;
+
+function fresh(s) {
+  return { status: "todo", outcome: s.outcome_guess, outcome_is_guess: s.outcome_guess != null,
+           shot_type: null, team: s.team, track: s.shooter.track, cap_number: s.cap_number,
+           time_s: s.time_s, notes: "" };
+}
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; }
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+function allShots() { return DATA.shots.concat(state.added); }
+function ordered() {
+  const xs = allShots().slice();
+  const sort = $("sort").value;
+  if (sort === "conf") xs.sort((a, b) => (a.confidence ?? 2) - (b.confidence ?? 2) || a.time_s - b.time_s);
+  else if (sort === "todo") xs.sort((a, b) => (rev(a).status !== "todo") - (rev(b).status !== "todo") || a.time_s - b.time_s);
+  else xs.sort((a, b) => rev(a).time_s - rev(b).time_s);
+  return xs;
+}
+function rev(s) { return state.reviews[s.id]; }
+function shot() { return ordered()[cur]; }
+function mmss(t) {
+  const m = Math.floor(t / 60), s = t - 60 * m;
+  return String(m).padStart(2, "0") + ":" + s.toFixed(1).padStart(4, "0");
+}
+function teamName(t) { return DATA.teams[t] || t; }
+
+function renderList() {
+  const list = $("list");
+  list.replaceChildren();
+  ordered().forEach((s, i) => {
+    const r = rev(s);
+    const li = document.createElement("li");
+    if (i === cur) li.className = "cur";
+    const dot = document.createElement("span");
+    dot.className = "dot " + r.status;
+    const t = document.createElement("span");
+    t.className = "t"; t.textContent = mmss(r.time_s);
+    const team = document.createElement("span");
+    team.className = "chip " + r.team; team.textContent = r.team;
+    const who = document.createElement("span");
+    who.className = "dim";
+    const bits = [];
+    if (r.outcome) bits.push(r.outcome);
+    if (r.cap_number) bits.push("#" + r.cap_number);
+    else if (r.track != null) bits.push("trk " + r.track);
+    if (!s.model_free && s.confidence != null) bits.push((s.confidence * 100).toFixed(0) + "%");
+    if (s.model_free) bits.push("added");
+    who.textContent = bits.join(" · ");
+    li.append(dot, t, team, who);
+    li.addEventListener("click", () => go(i));
+    list.append(li);
+  });
+  const all = allShots(), done = all.filter((s) => rev(s).status !== "todo").length;
+  $("progress").textContent = done + " of " + all.length + " reviewed";
+}
+
+function buttons(el, items, current, guess, onPick) {
+  el.replaceChildren();
+  items.forEach(([value, label, key]) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    if (key) { const k = document.createElement("kbd"); k.textContent = key; b.append(" ", k); }
+    if (value === current) b.className = guess ? "guess" : "on";
+    b.addEventListener("click", () => onPick(value === current && !guess ? null : value));
+    el.append(b);
+  });
+}
+
+function renderForm() {
+  const s = shot(), r = rev(s);
+  $("keep").className = "keep" + (r.status === "kept" ? " on" : "");
+  $("reject").className = "reject" + (r.status === "rejected" ? " on" : "");
+  const oKeys = { goal: "G", saved: "S", blocked: "B", missed: "M" };
+  buttons($("outcomes"), DATA.outcomes.map((o) => [o, o, oKeys[o]]), r.outcome, r.outcome_is_guess,
+          (v) => edit({ outcome: v, outcome_is_guess: false }));
+  buttons($("types"), DATA.shot_types.map((t, i) => [t, t, i < 9 ? String(i + 1) : ""]), r.shot_type,
+          false, (v) => edit({ shot_type: v }));
+  buttons($("teams"), [["home", teamName("home"), "H"], ["away", teamName("away"), "V"]], r.team,
+          false, (v) => edit({ team: v || r.team }));
+  const sel = $("track");
+  sel.replaceChildren();
+  const opt = (value, text) => { const o = document.createElement("option"); o.value = value; o.textContent = text; sel.append(o); };
+  opt("", "no track / not in view");
+  for (const c of s.candidates || []) {
+    let text = "track " + c.track + " (" + c.cap_colour + (c.team ? ", " + c.team : "") + ")";
+    if (c.track === s.shooter?.track) text += " — model's pick";
+    else if (c.track === s.shooter?.runner_up) text += " — runner-up";
+    opt(String(c.track), text);
+  }
+  sel.value = r.track == null ? "" : String(r.track);
+  $("cap").value = r.cap_number ?? "";
+  $("notes").value = r.notes;
+  const sh = s.shooter || {};
+  $("shooterwhy").textContent = s.model_free ? "Added by hand." : sh.track == null
+    ? "Model: no shooter" + (sh.reason ? " (" + sh.reason + ")" : "")
+    : "Model: track " + sh.track + (sh.cap_colour ? ", " + sh.cap_colour + " cap" : "") +
+      (sh.confidence != null ? ", conf " + sh.confidence.toFixed(2) : "") +
+      (sh.runner_up != null ? ", runner-up track " + sh.runner_up : "");
+  $("modelwhy").textContent = s.model_free ? "" :
+    "Shot at " + mmss(s.time_s) + ", " + s.team + ", conf " + (s.confidence ?? 0).toFixed(2) +
+    (s.outcome_guess ? "\nOutcome guess: " + s.outcome_guess : "") + (s.notes ? "\n" + s.notes : "");
+}
+
+function loadVideo() {
+  const s = shot();
+  const src = new URL(s.src, location.href).href;
+  if (video.src !== src) video.src = src;
+  const seek = () => { video.currentTime = s.clip_start; video.play().catch(() => {}); };
+  if (video.readyState >= 1 && video.src === src) seek();
+  else video.addEventListener("loadedmetadata", seek, { once: true });
+  video.playbackRate = Number($("speed").value);
+  $("still").hidden = $("stillnote").hidden = !s.still;
+  if (s.still) $("still").src = s.still;
+}
+
+function render(withVideo) {
+  renderList(); renderForm(); if (withVideo) loadVideo();
+  $("list").children[cur]?.scrollIntoView({ block: "nearest" });
+}
+function go(i) {
+  const n = allShots().length;
+  if (!n) return;
+  cur = Math.max(0, Math.min(n - 1, i));
+  render(true);
+}
+function edit(patch) {
+  const s = shot();
+  Object.assign(rev(s), patch);
+  if (rev(s).status === "todo" && !("status" in patch)) rev(s).status = "kept";
+  save(); render(false);
+}
+function keepAndNext() { edit({ status: "kept", outcome_is_guess: false }); go(cur + 1); }
+
+function addShot() {
+  const base = shot();
+  if (!base) return;
+  const n = state.added.length + 1;
+  const id = DATA.game_id + "-added-" + String(n).padStart(3, "0");
+  const tSrc = video.currentTime;
+  const time = rev(base).time_s + (tSrc - base.release);
+  const added = { id, model_free: true, time_s: time, team: rev(base).team, confidence: null,
+                  candidates: base.candidates, shooter: {}, src: base.src,
+                  clip_start: Math.max(0, tSrc - 4), clip_end: tSrc + 3, release: tSrc, still: null };
+  state.added.push(added);
+  state.reviews[id] = { status: "kept", outcome: null, outcome_is_guess: false, shot_type: null,
+                        team: rev(base).team, track: null, cap_number: null, time_s: Number(time.toFixed(3)), notes: "" };
+  save(); $("sort").value = "time";
+  cur = ordered().findIndex((s) => s.id === id);
+  render(true);
+}
+
+// ---- export ----
+function eventFor(s, r) {
+  const parts = [];
+  if (r.track != null) {
+    const c = (s.candidates || []).find((c) => c.track === r.track);
+    parts.push("shooter: track " + r.track + (c ? " (" + c.cap_colour + " cap)" : "") +
+               (s.model_free || r.track !== s.shooter.track ? ", set in review" : ""));
+  }
+  if (r.outcome) parts.push("outcome: " + r.outcome);
+  if (r.shot_type) parts.push("type: " + r.shot_type);
+  if (r.notes.trim()) parts.push(r.notes.trim());
+  return {
+    id: s.id, game_id: DATA.game_id, type: r.outcome === "goal" ? "goal" : "shot",
+    time_s: r.time_s, team: r.team, cap_number: r.cap_number || null,
+    source: s.model_free ? "human" : "model", confidence: s.model_free ? null : s.confidence,
+    notes: parts.join("; ") || null, outcome: r.outcome || null, shot_type: r.shot_type || null,
+  };
+}
+function record(s, r) {
+  const model = s.model_free ? null : {
+    type: s.type, time_s: s.time_s, team: s.team, cap_number: s.cap_number, confidence: s.confidence,
+    outcome_guess: s.outcome_guess, shooter_track: s.shooter.track, shooter_cap_colour: s.shooter.cap_colour,
+    shooter_team: s.shooter.team, notes: s.notes,
+  };
+  const review = { status: r.status, outcome: r.outcome, shot_type: r.shot_type, team: r.team,
+                   track: r.track, cap_number: r.cap_number || null, time_s: r.time_s, notes: r.notes || null };
+  let changed = null;
+  if (model && r.status === "kept") {
+    changed = [];
+    if (r.team !== model.team) changed.push("team");
+    if (r.track !== model.shooter_track) changed.push("shooter");
+    if ((r.cap_number || null) !== model.cap_number) changed.push("cap_number");
+    if (r.outcome !== model.outcome_guess) changed.push("outcome");
+    if (r.shot_type) changed.push("shot_type");
+  }
+  return { id: s.id, model, review, changed, clip: { src: s.src, release_s: s.release } };
+}
+function exportJson() {
+  const xs = allShots().slice().sort((a, b) => rev(a).time_s - rev(b).time_s);
+  const out = {
+    format: DATA.format, game_id: DATA.game_id, video: DATA.video, exported_at: new Date().toISOString(),
+    events: xs.filter((s) => rev(s).status === "kept").map((s) => eventFor(s, rev(s))),
+    shots: xs.map((s) => record(s, rev(s))),
+  };
+  const blob = new Blob([JSON.stringify(out, null, 2) + "\n"], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = DATA.game_id + ".reviewed.json"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function importJson(text) {
+  const d = JSON.parse(text);
+  if (d.format !== DATA.format || d.game_id !== DATA.game_id) { alert("That export is for another game or format."); return; }
+  const known = new Map(DATA.shots.map((s) => [s.id, s]));
+  state = { reviews: {}, added: [] };
+  for (const s of DATA.shots) state.reviews[s.id] = fresh(s);
+  for (const rec of d.shots) {
+    const r = rec.review;
+    let s = known.get(rec.id);
+    if (!s) {
+      s = { id: rec.id, model_free: true, time_s: r.time_s, team: r.team, confidence: null, candidates: [],
+            shooter: {}, src: rec.clip?.src || DATA.video_src, clip_start: Math.max(0, (rec.clip?.release_s ?? r.time_s) - 4),
+            clip_end: (rec.clip?.release_s ?? r.time_s) + 3, release: rec.clip?.release_s ?? r.time_s, still: null };
+      state.added.push(s);
+    }
+    state.reviews[s.id] = { status: r.status, outcome: r.outcome, outcome_is_guess: false, shot_type: r.shot_type,
+                            team: r.team, track: r.track, cap_number: r.cap_number, time_s: r.time_s, notes: r.notes || "" };
+  }
+  save(); go(0);
+}
+
+// ---- wiring ----
+$("game").textContent = DATA.game_id + " · " + DATA.video;
+$("keep").addEventListener("click", () => edit({ status: "kept", outcome_is_guess: false }));
+$("reject").addEventListener("click", () => edit({ status: "rejected" }));
+$("todo").addEventListener("click", () => edit({ status: "todo" }));
+$("track").addEventListener("change", (e) => { edit({ track: e.target.value === "" ? null : Number(e.target.value) }); e.target.blur(); });
+$("cap").addEventListener("change", (e) => {
+  const v = parseInt(e.target.value, 10);
+  edit({ cap_number: v >= 1 && v <= 99 ? v : null });
+});
+$("notes").addEventListener("change", (e) => edit({ notes: e.target.value }));
+$("add").addEventListener("click", addShot);
+$("export").addEventListener("click", exportJson);
+$("import").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async (e) => { const f = e.target.files[0]; if (f) importJson(await f.text()); e.target.value = ""; });
+$("sort").addEventListener("change", () => { const id = shot()?.id; cur = Math.max(0, ordered().findIndex((s) => s.id === id)); render(false); });
+$("speed").addEventListener("change", (e) => { video.playbackRate = Number(e.target.value); });
+$("sound").addEventListener("change", (e) => { video.muted = !e.target.checked; });
+$("replay").addEventListener("click", () => { video.currentTime = shot().clip_start; video.play().catch(() => {}); });
+$("torelease").addEventListener("click", () => { video.pause(); video.currentTime = shot().release; });
+video.addEventListener("timeupdate", () => {
+  const s = shot();
+  if (!s) return;
+  $("clock").textContent = (video.currentTime - s.release >= 0 ? "+" : "") + (video.currentTime - s.release).toFixed(2) + " s from release";
+  if (video.currentTime >= s.clip_end) {
+    if ($("loop").checked) video.currentTime = s.clip_start; else video.pause();
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  const tag = e.target.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT" || (tag === "INPUT" && e.target.type !== "checkbox")) {
+    if (e.key === "Enter" || e.key === "Escape") e.target.blur();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const step = e.shiftKey ? 1 : 1 / (DATA.fps || 30);
+  const k = e.key.toLowerCase();
+  const oKeys = { g: "goal", s: "saved", b: "blocked", m: "missed" };
+  let used = true;
+  if (e.key === " ") video.paused ? video.play() : video.pause();
+  else if (e.key === "ArrowRight") { video.pause(); video.currentTime += step; }
+  else if (e.key === "ArrowLeft") { video.pause(); video.currentTime -= step; }
+  else if (e.key === "ArrowDown") go(cur + 1);
+  else if (e.key === "ArrowUp") go(cur - 1);
+  else if (e.key === "Enter") keepAndNext();
+  else if (k === "x") { edit({ status: "rejected" }); go(cur + 1); }
+  else if (oKeys[k] && DATA.outcomes.includes(oKeys[k])) edit({ outcome: oKeys[k], outcome_is_guess: false });
+  else if (k === "h") edit({ team: "home" });
+  else if (k === "v") edit({ team: "away" });
+  else if (k === "c") { $("cap").focus(); $("cap").select(); }
+  else if (k === "q") $("replay").click();
+  else if (k === "e") $("torelease").click();
+  else if (k === "a") addShot();
+  else if (/^[1-9]$/.test(e.key) && DATA.shot_types[Number(e.key) - 1]) edit({ shot_type: DATA.shot_types[Number(e.key) - 1] });
+  else used = false;
+  if (used) e.preventDefault();
+});
+
+if (allShots().length) go(0);
+else $("main").innerHTML = '<div class="empty">No shots in this file. Run detect-shots first.</div>';
+</script>
+</body>
+</html>
