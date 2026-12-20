@@ -21,7 +21,7 @@ import {
   deleteEvent,
   listEvents,
 } from "@/lib/events";
-import { driveStreamUrl, parseDriveId } from "@/lib/drive";
+import { checkDriveVideo, driveStreamUrl, parseDriveId } from "@/lib/drive";
 import { parseYouTubeId } from "@/lib/youtube";
 import { EventList } from "./event-list";
 import { FilePlayer } from "./file-player";
@@ -37,9 +37,8 @@ const SEEK_BEFORE_EVENT_S = 2;
 const linkKey = (gameId: string) => `cliptread:link:${gameId}`;
 
 const DRIVE_LOAD_ERROR =
-  "Could not play this Google Drive video. Check that it is shared as \"Anyone with the link\" " +
-  "and is an .mp4 or .webm. Very large files or files viewed many times today can be blocked " +
-  "by Google; setting NEXT_PUBLIC_GOOGLE_API_KEY (see frontend/.env.example) avoids that.";
+  "Could not play this Google Drive video. It may not be an .mp4 or .webm the browser can play, " +
+  "or Google stopped serving it. Download it and use Choose File instead.";
 
 /** Turn a pasted YouTube or Google Drive link into a video source. Null if it is neither. */
 function parseVideoLink(text: string): VideoSource | null {
@@ -88,6 +87,26 @@ export function Tagger({ gameId }: { gameId: string }) {
   );
   const source: VideoSource | null = pickedSource ?? (savedLink ? parseVideoLink(savedLink) : null);
   const [linkText, setLinkText] = useState("");
+  // Result of asking the backend whether Drive will serve the current Drive file.
+  const [driveCheck, setDriveCheck] = useState<{ fileId: string; error: string | null } | null>(
+    null,
+  );
+  const driveFileId = source?.kind === "drive" ? source.fileId : null;
+  const driveReady = driveFileId !== null && driveCheck?.fileId === driveFileId;
+  const driveError = driveReady ? driveCheck.error : null;
+
+  // Check a Drive file before showing the player, so a refusal (quota, not shared) shows a
+  // clear message instead of a player that spins forever.
+  useEffect(() => {
+    if (!driveFileId) return;
+    let cancelled = false;
+    void checkDriveVideo(driveFileId).then((error) => {
+      if (!cancelled) setDriveCheck({ fileId: driveFileId, error });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [driveFileId]);
   const [currentTime, setCurrentTime] = useState(0);
 
   const [events, setEvents] = useState<GameEvent[]>([]);
@@ -144,6 +163,19 @@ export function Tagger({ gameId }: { gameId: string }) {
     playerRef.current = player;
   }, []);
   const handlePlayerError = useCallback((message: string) => setError(message), []);
+  // The Drive video failed to load: replace the player with the error, and ask the backend for
+  // Drive's reason (quota exceeded, not shared).
+  const handleDriveLoadError = useCallback(
+    (message: string) => {
+      if (!driveFileId) return;
+      const fileId = driveFileId;
+      setDriveCheck({ fileId, error: message });
+      void checkDriveVideo(fileId).then((reason) => {
+        if (reason) setDriveCheck({ fileId, error: reason });
+      });
+    },
+    [driveFileId],
+  );
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -341,12 +373,21 @@ export function Tagger({ gameId }: { gameId: string }) {
               onError={handlePlayerError}
             />
           )}
-          {source?.kind === "drive" && (
+          {source?.kind === "drive" && !driveReady && (
+            <div className={styles.videoPlaceholder}>Checking the Google Drive video…</div>
+          )}
+          {source?.kind === "drive" && driveError && (
+            <div className={`${styles.videoPlaceholder} ${styles.videoError}`} role="alert">
+              {driveError}
+            </div>
+          )}
+          {source?.kind === "drive" && driveReady && !driveError && (
             <FilePlayer
               url={driveStreamUrl(source.fileId)}
               onReady={handlePlayerReady}
               onTime={setCurrentTime}
               onError={handlePlayerError}
+              onLoadError={handleDriveLoadError}
               loadErrorMessage={DRIVE_LOAD_ERROR}
             />
           )}
