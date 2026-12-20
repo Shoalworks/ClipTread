@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .ball import BallDetector, WaterBallDetector, YellowBallDetector, open_video, scan_video
 from .camera import scan_registered
-from .evaluate import load_labels, score_shots
+from .evaluate import load_labels, score_type
 from .events import load_events, save_events
 from .frames import build_dataset
 from .gemini_events import DEFAULT_MODEL, EVENT_TYPES
@@ -91,9 +91,9 @@ def _score(args: argparse.Namespace) -> int:
     labels = load_labels(args.labels)
     events = load_events(args.events)
     for conf in args.min_confidence:
-        s = score_shots(events, labels, args.tolerance, conf, args.offset)
+        s = score_type(events, labels, args.type, args.tolerance, conf, args.offset)
         print(
-            f"confidence >= {conf:.2f}: {s.tp} of {s.tp + s.fn} shots found, {s.fp} false"
+            f"confidence >= {conf:.2f}: {s.tp} of {s.tp + s.fn} {args.type}s found, {s.fp} false"
             f" | precision {s.precision:.2f} recall {s.recall:.2f} F1 {s.f1:.2f}"
         )
         if args.verbose:
@@ -201,9 +201,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     d.set_defaults(func=_detect_shots)
 
-    sc = sub.add_parser("score", help="precision and recall of proposed shots against labels")
+    sc = sub.add_parser("score", help="precision and recall of proposed events against labels")
     sc.add_argument("events", help="events JSON from detect-shots")
     sc.add_argument("labels", help="labels JSON, see examples/labels/")
+    sc.add_argument(
+        "--type",
+        default="shot",
+        help="event type to score, e.g. turnover or counterattack (default %(default)s)",
+    )
     sc.add_argument("--tolerance", type=float, default=1.5, help="seconds (default %(default)s)")
     sc.add_argument(
         "--min-confidence", type=float, nargs="+", default=[0.0, 0.5], help="one score per value"
