@@ -1,6 +1,6 @@
 # ClipTread
 
-Upload a water polo game video, tag shots, goals, exclusions, counterattacks and turnovers,
+Upload a water polo game video, tag shots, goals, exclusions, fast breaks and turnovers,
 and get per-player stats and highlight reels. The first version is a fast manual
 tagging tool; each phase after that has the AI do more of the tagging.
 
@@ -55,7 +55,7 @@ The home page shows "Backend is up" when both are running.
 
 | Key                         | Action                                                 |
 | --------------------------- | ------------------------------------------------------ |
-| `S` / `G` / `E` / `C` / `T` | Tag shot / goal / exclusion / counterattack / turnover |
+| `S` / `G` / `E` / `F` / `T` | Tag shot / goal / exclusion / fast break / turnover    |
 | `H` / `A`                   | Set team to home / away                                |
 | `0`-`9`                     | Type cap number (two digits max)                       |
 | `Backspace`                 | Clear cap number                                       |
@@ -94,7 +94,7 @@ example, press S when the ball leaves the hand) and keep answer-key games out of
 
 Once a game is tagged, ClipTread turns the tags into a box score: team totals
 plus one line per cap number with shot attempts, goals, shooting %, exclusions
-committed, counterattacks and turnovers. Each team also gets exclusions drawn and a `?` row
+committed, fast breaks and turnovers. Each team also gets exclusions drawn and a `?` row
 for events tagged with an unknown cap. It reads only the tags, so it needs no
 GPU and no video.
 
@@ -116,18 +116,18 @@ It reads `CLIPTREAD_DB_PATH` (or `--db PATH`). Sample output:
 ```text
 Game 2027-01-10-vs-boulder: 11 events
 
-HOME: 2 goals on 5 shots (40.0%), exclusions committed 1, drawn 1, counterattacks 1, turnovers 0
-   Cap  Shots  Goals    Sh%  Excl  Counter   TO
-     3      2      1   50.0     0        1    0
-     7      2      1   50.0     1        0    0
-     ?      1      0    0.0     0        0    0
+HOME: 2 goals on 5 shots (40.0%), exclusions committed 1, drawn 1, fast breaks 1, turnovers 0
+   Cap  Shots  Goals    Sh%  Excl    FB   TO
+     3      2      1   50.0     0     1    0
+     7      2      1   50.0     1     0    0
+     ?      1      0    0.0     0     0    0
   ? = cap unknown (1 events)
 
-AWAY: 1 goals on 2 shots (50.0%), exclusions committed 1, drawn 1, counterattacks 1, turnovers 0
-   Cap  Shots  Goals    Sh%  Excl  Counter   TO
-     4      0      0      -     1        0    0
-     9      2      1   50.0     0        0    0
-     ?      0      0      -     0        1    0
+AWAY: 1 goals on 2 shots (50.0%), exclusions committed 1, drawn 1, fast breaks 1, turnovers 0
+   Cap  Shots  Goals    Sh%  Excl    FB   TO
+     4      0      0      -     1     0    0
+     9      2      1   50.0     0     0    0
+     ?      0      0      -     0     1    0
   ? = cap unknown (1 events)
 ```
 

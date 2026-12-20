@@ -87,7 +87,7 @@ attempts. `source` echoes the filter (`null` when not given).
       "shot_attempts": 5,
       "goals": 2,
       "exclusions_committed": 1,
-      "counterattacks": 1,
+      "fast_breaks": 1,
       "turnovers": 0,
       "team": "home",
       "exclusions_drawn": 1,
@@ -95,7 +95,7 @@ attempts. `source` echoes the filter (`null` when not given).
         "shot_attempts": 1,
         "goals": 0,
         "exclusions_committed": 0,
-        "counterattacks": 0,
+        "fast_breaks": 0,
         "turnovers": 0,
         "shooting_pct": 0.0
       },
@@ -105,7 +105,7 @@ attempts. `source` echoes the filter (`null` when not given).
           "shot_attempts": 2,
           "goals": 1,
           "exclusions_committed": 0,
-          "counterattacks": 1,
+          "fast_breaks": 1,
           "turnovers": 0,
           "cap_number": 3,
           "shooting_pct": 50.0
@@ -114,7 +114,7 @@ attempts. `source` echoes the filter (`null` when not given).
           "shot_attempts": 2,
           "goals": 1,
           "exclusions_committed": 1,
-          "counterattacks": 0,
+          "fast_breaks": 0,
           "turnovers": 0,
           "cap_number": 7,
           "shooting_pct": 50.0
@@ -126,7 +126,7 @@ attempts. `source` echoes the filter (`null` when not given).
       "shot_attempts": 2,
       "goals": 1,
       "exclusions_committed": 1,
-      "counterattacks": 1,
+      "fast_breaks": 1,
       "turnovers": 0,
       "team": "away",
       "exclusions_drawn": 1,
@@ -134,7 +134,7 @@ attempts. `source` echoes the filter (`null` when not given).
         "shot_attempts": 0,
         "goals": 0,
         "exclusions_committed": 0,
-        "counterattacks": 1,
+        "fast_breaks": 1,
         "turnovers": 0,
         "shooting_pct": null
       },
@@ -144,7 +144,7 @@ attempts. `source` echoes the filter (`null` when not given).
           "shot_attempts": 0,
           "goals": 0,
           "exclusions_committed": 1,
-          "counterattacks": 0,
+          "fast_breaks": 0,
           "turnovers": 0,
           "cap_number": 4,
           "shooting_pct": null
@@ -153,7 +153,7 @@ attempts. `source` echoes the filter (`null` when not given).
           "shot_attempts": 2,
           "goals": 1,
           "exclusions_committed": 0,
-          "counterattacks": 0,
+          "fast_breaks": 0,
           "turnovers": 0,
           "cap_number": 9,
           "shooting_pct": 50.0
@@ -200,7 +200,7 @@ Create an event. The body is an `EventCreate`:
 
 | Field        | Type                                                                       | Required | Notes                    |
 | ------------ | -------------------------------------------------------------------------- | -------- | ------------------------ |
-| `type`       | `"shot"` \| `"goal"` \| `"exclusion"` \| `"counterattack"` \| `"turnover"` | yes      |                          |
+| `type`       | `"shot"` \| `"goal"` \| `"exclusion"` \| `"turnover"` \| `"fast_break"` (\| `"counterattack"`, retired) | yes |                |
 | `time_s`     | number ≥ 0                                                                 | yes      | Seconds from video start |
 | `team`       | `"home"` \| `"away"`                                                       | yes      |                          |
 | `cap_number` | integer 1-99 or `null`                                                     | no       | Default `null` (unknown) |

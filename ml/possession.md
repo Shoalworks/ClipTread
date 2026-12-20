@@ -1,7 +1,7 @@
-# Possession, turnovers, counterattacks and exclusions
+# Possession, turnovers, fast breaks and exclusions
 
-First pass at the events beyond shots. Turnovers and counterattacks come from
-a possession timeline; exclusions from a swimmer going into a re-entry corner.
+First pass at the events beyond shots. Turnovers come from a possession
+timeline, fast breaks from swimmer positions during each change; exclusions from a swimmer going into a re-entry corner.
 
 ```bash
 cd ml
@@ -56,8 +56,14 @@ is attacking. `possession.py`:
    camera left explains it (the goalie often holds a saved ball 5 to 10 s). Otherwise it is a **turnover** by that team, timed
    1 s before the camera left (the operator reacts late). A gap over 15 s
    (quarter break, timeout) makes no event.
-5. A **counterattack** is a change (after a turnover or a missed shot, not a
-   goal) where the new team shoots within 6 s of reaching its end.
+5. A **fast break** (`fastbreak.py`, David's definition) is a change during
+   which a swimmer of the team that gained the ball gets open water: closer
+   to the goal they attack than every field defender by at least 2 m (a body
+   length), for at least 1 s, with 2 or more defenders in view. Anyone within
+   2 m of the goal is taken for the goalie and left out, since goalie caps
+   read red for both teams. Distances use the goal mouth (3 m) as the scale.
+   This replaced the first `counterattack` call ("a shot within 6 s of the
+   switch"), which David retired: counterattack is no longer proposed.
 
 Known blind spots: a turnover won straight back before the camera moves; a
 steal right after a missed shot (reads as the shot); a camera that lingers on
@@ -76,7 +82,7 @@ Game C is a training game. Only the first 4.5 minutes could be downloaded
 | Possession changes | 8, all reading as turnovers before shots are added |
 
 With the 8 shots `detect-shots` found in that stretch, 4 of the 8 changes are
-explained by a shot and 4 are proposed as turnovers, plus one counterattack:
+explained by a shot and 4 are proposed as turnovers, plus one counterattack (by the retired rule):
 
 | Video time | Change | Call |
 | --- | --- | --- |
@@ -171,7 +177,7 @@ tag **every** instance of each type, or precision can't be measured.
 | Type | `time_s` | `team` | Notes |
 | --- | --- | --- | --- |
 | `turnover` | moment the ball is lost (steal, bad pass, offensive foul, shot clock) | team that lost it | note the cause if quick |
-| `counterattack` | moment the team that gained the ball starts the break | team that broke | only real numbers-up breaks |
+| `fast_break` | moment the player first has open water | team that broke | 2 m clear of every field defender; the ball isn't needed |
 | `exclusion` | the whistle | team of the excluded player | note the corner (left/right goal, near/far side) |
 | `shot`, `goal` | release | shooting team | so changes after shots are explained |
 

@@ -7,8 +7,17 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-EventType = Literal["shot", "goal", "exclusion", "counterattack", "turnover"]
-EVENT_TYPES: tuple[str, ...] = ("shot", "goal", "exclusion", "counterattack", "turnover")
+# "counterattack" is retired: old tags still load and count as fast breaks, but nothing new
+# is tagged or proposed with it. Types are only ever added, never removed (see CLAUDE.md).
+EventType = Literal["shot", "goal", "exclusion", "counterattack", "turnover", "fast_break"]
+EVENT_TYPES: tuple[str, ...] = (
+    "shot",
+    "goal",
+    "exclusion",
+    "counterattack",
+    "turnover",
+    "fast_break",
+)
 
 Team = Literal["home", "away"]
 Source = Literal["human", "model"]

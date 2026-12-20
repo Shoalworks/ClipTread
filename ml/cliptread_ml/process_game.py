@@ -10,8 +10,9 @@ Stages, in order (docs/results-folder.md describes every output file):
 2. shots    shot candidates from the ball track (detect-shots rules)
 3. players  track every swimmer and name their team by cap colour (track_players)
 4. assign   link each shot to the swimmer closest to the ball at release (assign)
-5. play     possession timeline from the camera, then turnover, counterattack and
-            exclusion proposals (possession.py, exclusions.py; see possession.md)
+5. play     possession timeline from the camera, then turnover, fast break and
+            exclusion proposals (possession.py, fastbreak.py, exclusions.py;
+            see possession.md)
 6. overlay  a review video with boxes, IDs, the ball and shot labels
 
 Each stage records a fingerprint of its settings, its inputs and the stages it
@@ -71,6 +72,7 @@ from .exclusions import (
     exclusion_candidates,
     load_reentry,
 )
+from .fastbreak import fast_breaks_to_events, find_fast_breaks
 from .frames import game_id_from_path
 from .goals import GoalSetup, load_goals
 from .possession import (
@@ -88,7 +90,7 @@ SCHEMA = "cliptread.results"
 SCHEMA_VERSION = 1
 STAGES = ("ball", "shots", "players", "assign", "play", "overlay")
 # Bump a stage's number when its code changes what it writes, so old results are redone.
-STAGE_VERSIONS = {"ball": 1, "shots": 1, "players": 1, "assign": 1, "play": 1, "overlay": 1}
+STAGE_VERSIONS = {"ball": 1, "shots": 1, "players": 1, "assign": 1, "play": 2, "overlay": 1}
 
 FILES = {
     "manifest": "manifest.json",
@@ -440,11 +442,12 @@ def run_assign(s: Settings, res: Results) -> None:
 
 
 def run_play(video: str, goals_path: str, setup: GoalSetup, s: Settings, res: Results) -> None:
-    """Turnovers and counterattacks from the possession timeline, exclusions from corners.
+    """Turnovers from the possession timeline, fast breaks and exclusions from the tracks.
 
     Reuses the camera homographies from the ball stage, so nothing is scanned
     again. Possession needs a panning-camera goals file (`ref_time_s`); with a
-    fixed camera both goals are always in view and only exclusions run.
+    fixed camera both goals are always in view and only exclusions run. Fast breaks
+    need possession and the swimmer tracks.
     Exclusions need `reentry` corner zones in goals.json.
     """
     info = _video_info(video)
@@ -463,16 +466,21 @@ def run_play(video: str, goals_path: str, setup: GoalSetup, s: Settings, res: Re
         report["phases"] = [asdict(p) for p in phases]
         report["changes"] = [asdict(c) for c in changes]
         report["attack_seconds"] = possession_share(phases)
+    if panning:
+        # A homography every 0.25 s is plenty to place a swimmer box.
+        idx = np.flatnonzero(np.diff(np.floor(times / 0.25), prepend=-1) > 0)
+        h = Homographies(times[idx], homs[idx])
+    else:
+        n = len(setup.goals)
+        h = Homographies(times, np.tile(np.eye(3), (len(times), n, 1, 1)))
+    tracks = load_players(res.file("players")).tracks
+    if phases is not None:
+        breaks = find_fast_breaks(phases, tracks, s.teams, setup, h)
+        events += fast_breaks_to_events(breaks, s.game_id)
+        report["fast_breaks"] = [asdict(f) for f in breaks]
     reentry = load_reentry(goals_path)
     if any(reentry):
-        if panning:
-            # A homography every 0.25 s is plenty to place a swimmer box.
-            idx = np.flatnonzero(np.diff(np.floor(times / 0.25), prepend=-1) > 0)
-            h = Homographies(times[idx], homs[idx])
-        else:
-            n = len(setup.goals)
-            h = Homographies(times, np.tile(np.eye(3), (len(times), n, 1, 1)))
-        stays = corner_stays(load_players(res.file("players")).tracks, reentry, h)
+        stays = corner_stays(tracks, reentry, h)
         cands = exclusion_candidates(stays, setup, phases)
         events += candidates_to_events(cands, s.game_id)
         report["corner_stays"] = [asdict(st) for st in stays]

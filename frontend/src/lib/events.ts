@@ -1,8 +1,19 @@
 // Client for the events API. Shapes mirror docs/event-schema.md and backend/app/events.py.
 import { API_URL } from "./api";
 
-export const EVENT_TYPES = ["shot", "goal", "exclusion", "counterattack", "turnover"] as const;
+// Every type a saved event can have. "counterattack" is retired: old tags still load and
+// count as fast breaks, but it is no longer offered for tagging (see docs/event-schema.md).
+export const EVENT_TYPES = [
+  "shot",
+  "goal",
+  "exclusion",
+  "counterattack",
+  "turnover",
+  "fast_break",
+] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+/** The types offered as tag buttons, in button order. */
+export const TAG_TYPES: readonly EventType[] = ["shot", "goal", "exclusion", "fast_break", "turnover"];
 export type Team = "home" | "away";
 
 export interface GameEvent {

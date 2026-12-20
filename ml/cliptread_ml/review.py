@@ -53,7 +53,7 @@ SHOT_TYPES = [
     "centre (2 m)",
     "drive",
     "6 on 5",
-    "counterattack",
+    "fast break",
     "penalty (5 m)",
     "other",
 ]

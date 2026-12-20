@@ -207,7 +207,7 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument(
         "--type",
         default="shot",
-        help="event type to score, e.g. turnover or counterattack (default %(default)s)",
+        help="event type to score, e.g. turnover or fast_break (default %(default)s)",
     )
     sc.add_argument("--tolerance", type=float, default=1.5, help="seconds (default %(default)s)")
     sc.add_argument(
