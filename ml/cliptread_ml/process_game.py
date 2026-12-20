@@ -10,7 +10,9 @@ Stages, in order (docs/results-folder.md describes every output file):
 2. shots    shot candidates from the ball track (detect-shots rules)
 3. players  track every swimmer and name their team by cap colour (track_players)
 4. assign   link each shot to the swimmer closest to the ball at release (assign)
-5. overlay  a review video with boxes, IDs, the ball and shot labels
+5. play     possession timeline from the camera, then turnover, counterattack and
+            exclusion proposals (possession.py, exclusions.py; see possession.md)
+6. overlay  a review video with boxes, IDs, the ball and shot labels
 
 Each stage records a fingerprint of its settings, its inputs and the stages it
 reads in `manifest.json`. Run the same command again and finished stages are
@@ -62,17 +64,31 @@ from .ball import (
 from .camera import scan_registered
 from .capclf import CapModel
 from .events import Event, load_events, save_events
+from .exclusions import (
+    Homographies,
+    candidates_to_events,
+    corner_stays,
+    exclusion_candidates,
+    load_reentry,
+)
 from .frames import game_id_from_path
 from .goals import GoalSetup, load_goals
+from .possession import (
+    changes_to_events,
+    find_phases,
+    possession_changes,
+    possession_share,
+    views_from_homographies,
+)
 from .shots import ShotParams, detect_shots, detect_shots_panning, shots_to_events
 from .swimmers import PersonDetector
 from .track_players import DEFAULT_TEAMS, DRAW, PlayerTrack, _parse_team, track_video
 
 SCHEMA = "cliptread.results"
 SCHEMA_VERSION = 1
-STAGES = ("ball", "shots", "players", "assign", "overlay")
+STAGES = ("ball", "shots", "players", "assign", "play", "overlay")
 # Bump a stage's number when its code changes what it writes, so old results are redone.
-STAGE_VERSIONS = {"ball": 1, "shots": 1, "players": 1, "assign": 1, "overlay": 1}
+STAGE_VERSIONS = {"ball": 1, "shots": 1, "players": 1, "assign": 1, "play": 1, "overlay": 1}
 
 FILES = {
     "manifest": "manifest.json",
@@ -83,6 +99,8 @@ FILES = {
     "shots": "shots.json",
     "players": "players.json",
     "events": "events.json",
+    "play_events": "play.events.json",
+    "possession": "possession.json",
     "overlay": "overlay.mp4",
 }
 
@@ -418,6 +436,56 @@ def run_assign(s: Settings, res: Results) -> None:
     _log(f"  assign: shooter found for {named} of {len(found)} shots")
 
 
+# ---------------------------------------------------------------- stage: play
+
+
+def run_play(video: str, goals_path: str, setup: GoalSetup, s: Settings, res: Results) -> None:
+    """Turnovers and counterattacks from the possession timeline, exclusions from corners.
+
+    Reuses the camera homographies from the ball stage, so nothing is scanned
+    again. Possession needs a panning-camera goals file (`ref_time_s`); with a
+    fixed camera both goals are always in view and only exclusions run.
+    Exclusions need `reentry` corner zones in goals.json.
+    """
+    info = _video_info(video)
+    with np.load(res.file("camera")) as z:
+        times, homs = z["times"], z["homographies"]
+    panning = homs.shape[1] > 0
+    shots = load_events(res.file("shot_events"))
+    report: dict[str, Any] = {"panning": panning}
+    events: list[Event] = []
+    phases = None
+    if panning:
+        views = views_from_homographies(times, homs, setup, info.width)
+        phases = find_phases(views, setup)
+        changes = possession_changes(phases, shots)
+        events += changes_to_events(changes, s.game_id)
+        report["phases"] = [asdict(p) for p in phases]
+        report["changes"] = [asdict(c) for c in changes]
+        report["attack_seconds"] = possession_share(phases)
+    reentry = load_reentry(goals_path)
+    if any(reentry):
+        if panning:
+            # A homography every 0.25 s is plenty to place a swimmer box.
+            idx = np.flatnonzero(np.diff(np.floor(times / 0.25), prepend=-1) > 0)
+            h = Homographies(times[idx], homs[idx])
+        else:
+            n = len(setup.goals)
+            h = Homographies(times, np.tile(np.eye(3), (len(times), n, 1, 1)))
+        stays = corner_stays(load_players(res.file("players")).tracks, reentry, h)
+        cands = exclusion_candidates(stays, setup, phases)
+        events += candidates_to_events(cands, s.game_id)
+        report["corner_stays"] = [asdict(st) for st in stays]
+        report["exclusions"] = [asdict(c) for c in cands]
+    events.sort(key=lambda e: e.time_s)
+    _write_atomic(res.file("play_events"), lambda p: save_events(events, p))
+    write_json(res.file("possession"), _jsonable(report))
+    kinds: dict[str, int] = {}
+    for e in events:
+        kinds[e.type] = kinds.get(e.type, 0) + 1
+    _log(f"  play: {kinds or 'no events'}")
+
+
 # ---------------------------------------------------------------- stage: overlay
 
 
@@ -624,10 +692,18 @@ def stage_fingerprints(video_sha: str, goals: dict, s: Settings, cap_sha: str | 
             "gate": s.max_rel_distance,
         }
     )
+    play = fingerprint({"v": STAGE_VERSIONS["play"], "shots": shots, "players": players})
     overlay = fingerprint(
         {"v": STAGE_VERSIONS["overlay"], "assign": assign, "width": s.overlay_width}
     )
-    return {"ball": ball, "shots": shots, "players": players, "assign": assign, "overlay": overlay}
+    return {
+        "ball": ball,
+        "shots": shots,
+        "players": players,
+        "assign": assign,
+        "play": play,
+        "overlay": overlay,
+    }
 
 
 # Stages each stage reads: when one of them runs again, so does this one.
@@ -636,6 +712,7 @@ DEPENDS: dict[str, set[str]] = {
     "shots": {"ball"},
     "players": set(),
     "assign": {"shots", "players"},
+    "play": {"shots", "players"},
     "overlay": {"assign", "players"},
 }
 
@@ -644,6 +721,7 @@ STAGE_FILES = {
     "shots": ["shot_events", "shots"],
     "players": ["players"],
     "assign": ["events", "shots"],
+    "play": ["play_events", "possession"],
     "overlay": ["overlay"],
 }
 
@@ -712,6 +790,8 @@ def process_game(
                 run_players(video, settings, res, make_person)
             elif name == "assign":
                 run_assign(settings, res)
+            elif name == "play":
+                run_play(video, goals_path, setup, settings, res)
             elif name == "overlay":
                 run_overlay(video, settings, res)
         except KeyboardInterrupt:
@@ -745,6 +825,9 @@ def summarise(res: Results) -> dict[str, Any]:
         out["shots_with_shooter"] = sum(
             1 for d in detail if d.get("shooter") and d["shooter"].get("track_id") is not None
         )
+    if res.file("play_events").exists():
+        for e in load_events(res.file("play_events")):
+            out[e.type + "s"] = out.get(e.type + "s", 0) + 1
     if res.file("players").exists():
         tracks = load_players(res.file("players")).tracks
         out["tracks"] = len(tracks)

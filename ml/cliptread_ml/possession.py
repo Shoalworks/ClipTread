@@ -327,6 +327,32 @@ def scan_views(
     return out
 
 
+def views_from_homographies(
+    times: np.ndarray,
+    homs: np.ndarray,
+    setup: GoalSetup,
+    frame_width: int,
+    every_s: float = 0.5,
+) -> list[ViewSample]:
+    """Views from frame -> reference homographies already found (e.g. process_game's
+    camera.npz, shape (frames, goals, 3, 3), NaN where a frame didn't match)."""
+    out: list[ViewSample] = []
+    next_t = -np.inf
+    for t, hs in zip(times, homs, strict=True):
+        if t < next_t:
+            continue
+        next_t = t + every_s - 1e-6
+        xs: list[float | None] = []
+        for g, h in zip(setup.goals, hs, strict=True):
+            if np.isnan(h).any():
+                xs.append(None)
+                continue
+            q = np.linalg.inv(h) @ np.array([*g.center, 1.0])
+            xs.append(round(float(q[0] / q[2]) / frame_width, 4))
+        out.append(ViewSample(round(float(t), 3), tuple(xs)))
+    return out
+
+
 def save_views(samples: Sequence[ViewSample], path: str | Path, names: Sequence[str]) -> None:
     with open(path, "w", newline="") as f:
         w = csv.writer(f)

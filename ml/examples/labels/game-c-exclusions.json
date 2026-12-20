@@ -1,0 +1,19 @@
+{
+  "game_id": "game-c",
+  "description": "Exclusions only, game C 3:45-4:32 (training game). Confirmed by David from the detector's call; the whistle time is estimated from when the player reached the corner (4:08), so score with --tolerance 5. No other event types are labelled in this file.",
+  "clip_start_s": 225,
+  "clip_end_s": 272,
+  "events": [
+    {
+      "id": "game-c-ref-ex-001",
+      "game_id": "game-c",
+      "type": "exclusion",
+      "time_s": 245.0,
+      "team": "away",
+      "cap_number": null,
+      "source": "human",
+      "confidence": null,
+      "notes": "David: confirmed ejection; white cap waits in the far-left re-entry corner 4:08-4:27"
+    }
+  ]
+}

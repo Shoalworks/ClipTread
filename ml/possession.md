@@ -17,6 +17,11 @@ uv run python -m cliptread_ml score data/game.possession.events.json labels.json
     --type turnover --tolerance 3 --offset 0 -v
 ```
 
+`process_game` runs all of this as its `play` stage, reusing the camera
+homographies from its ball stage, and writes `play.events.json` and
+`possession.json` (see [`docs/results-folder.md`](../docs/results-folder.md)).
+Add `reentry` corner zones to goals.json to get exclusions too.
+
 `--views` caches what the camera saw, so re-running with other settings or
 other shots takes a second. `goals.json` needs `ref_time_s` for each goal (the
 panning-camera format from shot detection) and `switch_ends_at_s` for half time.
@@ -146,7 +151,9 @@ exclusions sent to the near side are missed.
 First run, game C 3:45 to 4:32 (tracking is about 6 s per second of video on
 a cloud CPU, so only a 47 s clip): one candidate at 4:05, from corner stays
 4:08 to 4:27 at the left goal. By eye, a white cap swims into the far-left
-corner and waits about 16 s, which looks like a real exclusion. The first
+corner and waits about 16 s; David confirmed it is an ejection, and it is
+recorded in `examples/labels/game-c-exclusions.json` (1 of 1 found, 0 false
+on that clip). The first
 zone, drawn a little right of the corner, found nothing: the stay sat just
 outside it, so zones should be generous along the wall. Team names follow
 the placeholder `defended_by` in the game C goals file, so this call says

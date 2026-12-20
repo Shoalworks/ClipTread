@@ -124,6 +124,11 @@ def test_writes_every_output_and_links_the_shooter(clip, tmp_path):
     cap = cv2.VideoCapture(str(out / "overlay.mp4"))
     assert cap.isOpened() and int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) == 40  # 10 fps, 4 s
 
+    # Fixed camera, no corner zones: the play stage runs and proposes nothing.
+    assert load_events(out / "play.events.json") == []
+    play = json.loads((out / "possession.json").read_text(encoding="utf-8"))
+    assert play == {"panning": False}
+
 
 def test_second_run_skips_everything(clip, tmp_path):
     video, goals = clip
