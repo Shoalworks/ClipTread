@@ -64,10 +64,14 @@ DRAW = {"red": (40, 40, 230), "white": (245, 245, 245), "dark": (90, 90, 90)}
 
 
 def outcome_guess(notes: str | None) -> str | None:
-    """A first guess at the outcome from the detector's notes (see shots_to_events)."""
+    """A first guess at the outcome from the detector's notes (see shots_to_events).
+
+    "Reached goal" gives no guess: the ball reaching the goal box is not a goal (on game A
+    19:00-24:00 only 1 of 5 such shots scored), so the reviewer picks the outcome.
+    """
     n = notes or ""
     if "reached goal" in n:
-        return "goal"
+        return None
     if "lost near goal" in n or "stopped at goal" in n:
         return "saved"
     if "did not reach goal" in n:
@@ -235,6 +239,8 @@ def build_review(
                 "confidence": e.confidence,
                 "notes": model_notes(e.notes),
                 "outcome_guess": outcome_guess(e.notes),
+                # The shooter's cap colour says another team than the goal attacked: check both.
+                "team_check": a.get("team") is not None and a.get("team") != e.team,
                 "shooter": {
                     "track": track,
                     "cap_colour": a.get("cap_colour"),
@@ -283,7 +289,7 @@ def load_reviewed(path: str | Path) -> tuple[str, list[Event], list[dict[str, An
     return game_id or (events[0].game_id if events else ""), events, extras
 
 
-def summarize(review: dict[str, Any]) -> dict[str, Any]:
+def summarize(review: dict[str, Any], min_conf: float = 0.5) -> dict[str, Any]:
     """How often the model's call survived review, per field, over the detections reviewed."""
     shots = review.get("shots", [])
     detected = [s for s in shots if s.get("model") is not None]
@@ -304,7 +310,24 @@ def summarize(review: dict[str, Any]) -> dict[str, Any]:
         "kept": len(kept),
         "rejected": len(done) - len(kept),
         "added": sum(1 for s in shots if s.get("model") is None),
-        "kept_unchanged": sum(1 for s in kept if s.get("changed") == []),
+        # The model never guesses a shot type, so setting one doesn't count as a correction.
+        "kept_unchanged": sum(
+            1 for s in kept if s.get("changed") is not None and set(s["changed"]) <= {"shot_type"}
+        ),
+        # Did the confidence separate real shots from false alarms? (kept, rejected) per side.
+        "confident": (
+            sum(1 for s in kept if (s["model"].get("confidence") or 0) >= min_conf),
+            sum(
+                1 for s in done if s not in kept and (s["model"].get("confidence") or 0) >= min_conf
+            ),
+        ),
+        "unsure": (
+            sum(1 for s in kept if (s["model"].get("confidence") or 0) < min_conf),
+            sum(
+                1 for s in done if s not in kept and (s["model"].get("confidence") or 0) < min_conf
+            ),
+        ),
+        "min_conf": min_conf,
         "team_right": same("team"),
         "shooter_right": same("track", "shooter_track"),
         "outcome_guess_right": same("outcome", "outcome_guess"),
@@ -357,8 +380,11 @@ def main(argv: list[str] | None = None) -> int:
     if s["kept"]:
         k = s["kept"]
         print(f"  kept unchanged {s['kept_unchanged']} of {k}")
-        print(f"  team right {s['team_right']} of {k}, shooter track right {s['shooter_right']}")
+        print(f"  team kept {s['team_right']} of {k}, shooter track kept {s['shooter_right']}")
         print(f"  outcome guess right {s['outcome_guess_right']} of {k}")
+    c = s["min_conf"]
+    print(f"  confidence >= {c}: kept {s['confident'][0]}, rejected {s['confident'][1]}")
+    print(f"  confidence <  {c}: kept {s['unsure'][0]}, rejected {s['unsure'][1]}")
     print("  outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(s["outcomes"].items())))
     return 0
 

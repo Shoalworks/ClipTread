@@ -83,7 +83,7 @@ def page_data(folder):
 
 
 def test_guesses_from_detector_notes():
-    assert outcome_guess("auto: left goal, reached goal, peak") == "goal"
+    assert outcome_guess("auto: left goal, reached goal, peak") is None
     assert outcome_guess("auto: stopped at goal (saved or blocked?)") == "saved"
     assert outcome_guess("auto: did not reach goal (blocked?)") == "blocked"
     assert outcome_guess(None) is None
@@ -111,7 +111,8 @@ def test_build_cuts_clips_and_stills(inputs):
     assert (out / "stills" / "game-x-shot-0001.jpg").exists()
     assert first["shooter"]["track"] == 3 and first["shooter"]["runner_up"] == 4
     assert [c["track"] for c in first["candidates"]] == [3, 4]
-    assert first["outcome_guess"] == "goal"
+    assert first["outcome_guess"] is None
+    assert first["team_check"] is False
     assert first["notes"] == "auto: right goal, reached goal, peak 0.9 fw/s"
     assert data["teams"] == {"home": "home (red caps)", "away": "away (white caps)"}
     assert page_data(out)["shots"][0]["id"] == "game-x-shot-0001"
@@ -199,9 +200,28 @@ def test_summary_counts_what_survived_review(tmp_path, capsys):
     s = summarize(reviewed())
     assert (s["detections"], s["reviewed"], s["kept"], s["rejected"], s["added"]) == (2, 2, 1, 1, 1)
     assert (s["team_right"], s["shooter_right"], s["outcome_guess_right"]) == (1, 1, 1)
-    assert s["kept_unchanged"] == 0
+    assert s["kept_unchanged"] == 0  # cap number changed; shot type alone wouldn't count
+    assert (s["confident"], s["unsure"]) == ((0, 0), (1, 1))
     assert s["outcomes"] == {"goal": 1, "saved": 1}
     path = tmp_path / "r.json"
     path.write_text(json.dumps(reviewed()))
     assert main(["summary", str(path)]) == 0
     assert "kept 1, rejected 1, added by hand 1" in capsys.readouterr().out
+
+
+def test_flags_a_shooter_whose_cap_says_the_other_team(inputs):
+    found = json.loads((inputs / "assign.json").read_text())
+    found[0]["team"] = "away"  # event says home
+    (inputs / "assign.json").write_text(json.dumps(found))
+    video, events = str(inputs / "clip.mp4"), str(inputs / "clip.events.json")
+    data = build_review(video, events, inputs / "r", str(inputs / "assign.json"), clips=False)
+    assert [s["team_check"] for s in data["shots"]] == [True, False]
+
+
+def test_summary_ignores_shot_type_and_splits_by_confidence():
+    r = reviewed()
+    r["shots"][0]["changed"] = ["shot_type"]
+    r["shots"][0]["model"]["confidence"] = 0.9
+    s = summarize(r)
+    assert s["kept_unchanged"] == 1
+    assert (s["confident"], s["unsure"]) == ((1, 0), (0, 1))

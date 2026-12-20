@@ -31,6 +31,7 @@
   .dot { width:9px; height:9px; border-radius:50%; background:var(--dim); flex:none; }
   .dot.kept { background:var(--ok); } .dot.rejected { background:var(--bad); }
   .chip { font-size:11px; padding:1px 6px; border-radius:9px; background:#223142; }
+  .chip.flag { background:var(--accent); color:#111; }
   .chip.home { background:var(--home); color:#fff; } .chip.away { background:var(--away); color:#111; }
   main { padding:12px; display:flex; flex-direction:column; gap:10px; }
   video, img.still { width:100%; max-height:58vh; background:#000; border-radius:6px; object-fit:contain; }
@@ -183,6 +184,18 @@ function renderList() {
     if (s.model_free) bits.push("added");
     who.textContent = bits.join(" · ");
     li.append(dot, t, team, who);
+    if (!s.model_free && (s.confidence ?? 0) < 0.5 && r.status === "todo") {
+      const low = document.createElement("span");
+      low.className = "chip"; low.textContent = "low";
+      low.title = "Low confidence: on game A, 5 of 6 such calls were not shots";
+      li.append(low);
+    }
+    if (s.team_check && r.status === "todo") {
+      const flag = document.createElement("span");
+      flag.className = "chip flag"; flag.textContent = "check team";
+      flag.title = "The shooter's cap colour says the other team";
+      li.append(flag);
+    }
     li.addEventListener("click", () => go(i));
     list.append(li);
   });
@@ -231,7 +244,8 @@ function renderForm() {
     ? "Model: no shooter" + (sh.reason ? " (" + sh.reason + ")" : "")
     : "Model: track " + sh.track + (sh.cap_colour ? ", " + sh.cap_colour + " cap" : "") +
       (sh.confidence != null ? ", conf " + sh.confidence.toFixed(2) : "") +
-      (sh.runner_up != null ? ", runner-up track " + sh.runner_up : "");
+      (sh.runner_up != null ? ", runner-up track " + sh.runner_up : "") +
+      (s.team_check ? "\nCheck: this cap colour is on the " + sh.team + " team, but the shot is " + s.team + "'s." : "");
   $("modelwhy").textContent = s.model_free ? "" :
     "Shot at " + mmss(s.time_s) + ", " + s.team + ", conf " + (s.confidence ?? 0).toFixed(2) +
     (s.outcome_guess ? "\nOutcome guess: " + s.outcome_guess : "") + (s.notes ? "\n" + s.notes : "");
