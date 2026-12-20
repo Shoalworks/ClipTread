@@ -51,7 +51,7 @@ class Score:
 
 
 def load_labels(path: str | Path) -> Labels:
-    d = json.loads(Path(path).read_text())
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
     return Labels(
         [Event(**e) for e in d["events"]],
         float(d["clip_start_s"]),

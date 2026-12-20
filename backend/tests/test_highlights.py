@@ -134,13 +134,13 @@ def test_cli_reads_events_file_and_writes_outputs(tmp_path: Path) -> None:
         ["g1", "--events", str(events_file), "--tail", "1", "-o", str(out), "--ffmpeg", str(cmds)]
     )
     assert code == 0
-    plan = json.loads(out.read_text())
+    plan = json.loads(out.read_text(encoding="utf-8"))
     assert plan["teams"][0]["clips"] == [
         {"start_s": 5, "end_s": 13, "duration_s": 8, "event_ids": ["a", "b"],
          "event_types": ["shot", "shot"]}
     ]  # fmt: skip
     assert plan["options"]["tail_s"] == 1
-    assert '-i "game.mp4"' in cmds.read_text()
+    assert '-i "game.mp4"' in cmds.read_text(encoding="utf-8")
 
 
 def test_cli_reads_database(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

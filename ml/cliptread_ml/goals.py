@@ -66,7 +66,7 @@ class GoalSetup:
 
 
 def load_goals(path: str | Path) -> GoalSetup:
-    data = json.loads(Path(path).read_text())
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
     zones = []
     for g in data["goals"]:
         x1, y1, x2, y2 = g["box"]

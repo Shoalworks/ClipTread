@@ -47,5 +47,5 @@ def test_fetch_video_with_fake_yt_dlp(tmp_path, monkeypatch):
     f = fetch.fetch_video("https://youtu.be/x", "game-d", tmp_path)
     assert seen["download"] and seen["url"] == "https://youtu.be/x"
     assert f.path == str(tmp_path / "game-d.mp4") and f.height == 1080
-    meta = json.loads((tmp_path / "game-d.source.json").read_text())
+    meta = json.loads((tmp_path / "game-d.source.json").read_text(encoding="utf-8"))
     assert meta["game_id"] == "game-d" and meta["fps"] == 30.0

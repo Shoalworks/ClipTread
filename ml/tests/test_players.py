@@ -193,7 +193,7 @@ def test_track_video_end_to_end(tmp_path):
     assert all(len(t.boxes) == 20 and t.cap_number is None for t in result.tracks)
     path = tmp_path / "players.json"
     result.save(path)
-    assert json.loads(path.read_text())["tracks"][0]["team"] == "home"
+    assert json.loads(path.read_text(encoding="utf-8"))["tracks"][0]["team"] == "home"
 
 
 def test_cli_rejects_unknown_colour(capsys):

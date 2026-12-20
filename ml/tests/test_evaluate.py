@@ -37,4 +37,4 @@ def test_example_labels_load():
         labels = load_labels(path)
         assert labels.events
         assert all(labels.start_s <= e.time_s <= labels.end_s for e in labels.events)
-        assert json.loads(path.read_text())["game_id"] == labels.events[0].game_id
+        assert json.loads(path.read_text(encoding="utf-8"))["game_id"] == labels.events[0].game_id

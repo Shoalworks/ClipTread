@@ -51,7 +51,7 @@ def _detect_shots(args: argparse.Namespace) -> int:
     print(f"scanned {len(obs)} frames, ball found in {seen}", file=sys.stderr)
 
     if args.track_csv:
-        with open(args.track_csv, "w", newline="") as f:
+        with open(args.track_csv, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["time", "x", "y", "radius", "score"])
             for t, o in obs:

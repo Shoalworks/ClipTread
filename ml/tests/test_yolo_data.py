@@ -72,10 +72,10 @@ def test_script_writes_yaml_and_lists(tmp_path, capsys):
     out = tmp_path / "ds"
     mod = load_script("make_yolo_dataset")
     assert mod.main([str(a), str(b), "--val-game", "game-b", "--out", str(out)]) == 0
-    yaml = (out / "data.yaml").read_text()
+    yaml = (out / "data.yaml").read_text(encoding="utf-8")
     assert "train: train.txt" in yaml and "val: val.txt" in yaml and "0: ball" in yaml
-    assert len((out / "train.txt").read_text().splitlines()) == 3
-    assert all("game-b" in p for p in (out / "val.txt").read_text().splitlines())
+    assert len((out / "train.txt").read_text(encoding="utf-8").splitlines()) == 3
+    assert all("game-b" in p for p in (out / "val.txt").read_text(encoding="utf-8").splitlines())
     assert "3 with a ball" in capsys.readouterr().out
     assert [f.time_s for f in find_frames([a])] == [1.5, 2.25, 3.0]
 
@@ -83,7 +83,7 @@ def test_script_writes_yaml_and_lists(tmp_path, capsys):
 def test_write_dataset_skips_empty_test(tmp_path):
     s = split_frames(frames("game-a", range(4)) + frames("game-b", range(4)), ["game-b"])
     write_dataset(s, tmp_path)
-    assert "test:" not in (tmp_path / "data.yaml").read_text()
+    assert "test:" not in (tmp_path / "data.yaml").read_text(encoding="utf-8")
 
 
 def test_train_args_small_object_defaults():

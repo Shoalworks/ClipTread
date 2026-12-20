@@ -161,5 +161,5 @@ def test_swapcheck_cli(tmp_path, capsys):
     assert swapcheck_main([str(a), str(b), "--list", "--json", str(out)]) == 0
     text = capsys.readouterr().out
     assert "old.players.json" in text and "tracks 1 and 2" in text
-    rows = json.loads(out.read_text())
+    rows = json.loads(out.read_text(encoding="utf-8"))
     assert [r["either_swap"] for r in rows] == [1, 0]

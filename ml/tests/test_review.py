@@ -77,7 +77,7 @@ def inputs(tmp_path):
 
 
 def page_data(folder):
-    html = (folder / "index.html").read_text()
+    html = (folder / "index.html").read_text(encoding="utf-8")
     start = html.index("const DATA = ") + len("const DATA = ")
     return json.loads(html[start : html.index(";\nconst KEY")])
 
@@ -126,7 +126,7 @@ def test_build_without_clips_plays_the_whole_video(inputs):
     assert (first["clip_start"], first["release"]) == (0.0, 2.0)
     assert data["shots"][1]["clip_end"] == pytest.approx(4.0, abs=0.05)
     assert first["shooter"]["track"] == 3  # from notes when there is no assignments file
-    assert "__DATA__" not in (out / "index.html").read_text()
+    assert "__DATA__" not in (out / "index.html").read_text(encoding="utf-8")
 
 
 def reviewed() -> dict:
