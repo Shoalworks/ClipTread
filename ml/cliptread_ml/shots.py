@@ -50,6 +50,11 @@ class ShotParams:
     cooldown: float = 2.0  # s; candidates closer than this are merged
     pre_roll: float = 1.0  # s of context before release in the event window
     post_roll: float = 1.0  # s after arrival
+    # After a goal the person filming swings to mid-pool for the restart. So `restart_delay`
+    # s after release, a picture centre this far (fw, in the goal's reference frame) from the
+    # attacked goal says "goal". Set on game A and St. Rita, then 12/12 on an unseen game.
+    restart_delay: float = 10.0
+    restart_band: tuple[float, float] = (0.60, 0.70)
 
 
 @dataclass
@@ -285,11 +290,38 @@ def detect_shots(
     return _merge(candidates, p.cooldown)
 
 
+def camera_offset(
+    rows: Sequence[tuple[float, BallObs | None, Sequence[np.ndarray | None]]],
+    goal_index: int,
+    goal: GoalZone,
+    t: float,
+    frame_size: tuple[int, int],
+    max_dt: float = 0.5,
+) -> float | None:
+    """How far the picture centre is from the goal at time t, in frame widths.
+
+    Measured in that goal's reference frame (where its box was drawn), so it is
+    "where is the camera pointing", not where the goal sits on screen. None if no
+    frame near t matched that goal's reference (goal out of view, close-up).
+    """
+    if not rows:
+        return None
+    row = min(rows, key=lambda r: abs(r[0] - t))
+    h = row[2][goal_index]
+    if abs(row[0] - t) > max_dt or h is None:
+        return None
+    w, ht = frame_size
+    q = h @ np.array([w / 2, ht / 2, 1.0])
+    cx, cy = goal.center
+    return float(np.hypot(q[0] / q[2] - cx, q[1] / q[2] - cy) / w)
+
+
 def detect_shots_panning(
     rows: Sequence[tuple[float, BallObs | None, Sequence[np.ndarray | None]]],
     goals: Sequence[GoalZone],
     frame_width: int,
     params: ShotParams | None = None,
+    frame_height: int | None = None,
 ) -> list[ShotCandidate]:
     """Shots from a panning camera, one goal at a time in that goal's reference frame.
 
@@ -313,7 +345,15 @@ def detect_shots_panning(
                 (t, BallObs(float(q[0] / q[2]), float(q[1] / q[2]), ball.radius, ball.score))
             )
         found += detect_shots(obs, [goal], frame_width, p)
-    return _merge(found, p.cooldown)
+    shots = _merge(found, p.cooldown)
+    size = (frame_width, frame_height or round(frame_width * 9 / 16))
+    lo, hi = p.restart_band
+    for s in shots:
+        gi = next(i for i, g in enumerate(goals) if g is s.goal)
+        off = camera_offset(rows, gi, s.goal, s.release_time + p.restart_delay, size)
+        s.evidence["camera_offset_fw"] = None if off is None else round(off, 3)
+        s.evidence["camera_says_goal"] = None if off is None else lo <= off <= hi
+    return shots
 
 
 def _merge(cands: list[ShotCandidate], cooldown: float) -> list[ShotCandidate]:
@@ -338,7 +378,9 @@ def shots_to_events(shots: Sequence[ShotCandidate], game_id: str, setup: GoalSet
     events = []
     for i, s in enumerate(shots, start=1):
         ev = s.evidence
-        if ev["reached_goal"]:
+        if ev.get("camera_says_goal"):
+            outcome = "camera went to mid-pool (goal?)"
+        elif ev["reached_goal"]:
             outcome = "reached goal"
         elif ev["lost_near_goal"]:
             outcome = "lost near goal"

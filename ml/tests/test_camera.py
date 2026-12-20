@@ -6,8 +6,8 @@ import pytest
 
 from cliptread_ml.ball import BallObs, WaterBallDetector
 from cliptread_ml.camera import Registrar, map_point
-from cliptread_ml.goals import GoalZone
-from cliptread_ml.shots import detect_shots_panning
+from cliptread_ml.goals import GoalSetup, GoalZone
+from cliptread_ml.shots import camera_offset, detect_shots_panning, shots_to_events
 
 W, H = 960, 540
 
@@ -88,3 +88,41 @@ def test_goals_need_ref_time_for_all_or_none(tmp_path):
         load_goals(p)
     p.write_text('{"goals": [{"name": "l", "box": [0, 0, 1, 1], "ref_time_s": 4}]}')
     assert load_goals(p).goals[0].ref_time_s == 4.0
+
+
+def _shot_rows(pan_after: float, seconds: float = 16.0):
+    """A shot into the right goal at 4 s; from 6 s the camera pans `pan_after` fw to the left."""
+    fps, rows = 30, []
+    for i in range(int(seconds * fps)):
+        t = i / fps
+        f = min(max((t - 4.0) / 0.4, 0.0), 1.0)
+        ref_x, ref_y = 500 + f * (815 - 500), 300 + f * (160 - 300)
+        pan = -pan_after * W * min(max(t - 6.0, 0.0) / 2.0, 1.0)  # picture centre moves left
+        to_ref = np.array([[1, 0, pan], [0, 1, 0], [0, 0, 1]], float)
+        rows.append((t, BallObs(ref_x - pan, ref_y, 6, 0.9) if t < 4.5 else None, [to_ref]))
+    return rows
+
+
+def test_camera_offset_is_where_the_picture_centre_points():
+    goal = GoalZone("right", 760, 110, 870, 215, "away")
+    rows = _shot_rows(0.5)
+    h = 450
+    start = camera_offset(rows, 0, goal, 1.0, (W, h))
+    later = camera_offset(rows, 0, goal, 14.0, (W, h))
+    cx, cy = goal.center
+    assert start == pytest.approx(np.hypot(W / 2 - cx, h / 2 - cy) / W)
+    assert later == pytest.approx(np.hypot(W / 2 - 0.5 * W - cx, h / 2 - cy) / W)
+    assert camera_offset(rows, 0, goal, 30.0, (W, h)) is None  # no frame near that time
+    assert camera_offset([(1.0, None, [None])], 0, goal, 1.0, (W, h)) is None
+
+
+def test_camera_swinging_to_mid_pool_after_the_shot_says_goal():
+    goal = GoalZone("right", 760, 110, 870, 215, "away")
+    setup = GoalSetup([goal])
+    for pan, says in ((0.3, True), (0.0, False), (0.6, False)):
+        shots = detect_shots_panning(_shot_rows(pan), [goal], W, frame_height=450)
+        assert len(shots) == 1
+        off = shots[0].evidence["camera_offset_fw"]
+        assert shots[0].evidence["camera_says_goal"] is says, off
+        notes = shots_to_events(shots, "g", setup)[0].notes
+        assert ("camera went to mid-pool" in notes) is says

@@ -66,10 +66,13 @@ DRAW = {"red": (40, 40, 230), "white": (245, 245, 245), "dark": (90, 90, 90)}
 def outcome_guess(notes: str | None) -> str | None:
     """A first guess at the outcome from the detector's notes (see shots_to_events).
 
+    The camera swinging to mid-pool 10 s later (the restart) guesses a goal.
     "Reached goal" gives no guess: the ball reaching the goal box is not a goal (on game A
     19:00-24:00 only 1 of 5 such shots scored), so the reviewer picks the outcome.
     """
     n = notes or ""
+    if "camera went to mid-pool" in n:
+        return "goal"
     if "reached goal" in n:
         return None
     if "lost near goal" in n or "stopped at goal" in n:
