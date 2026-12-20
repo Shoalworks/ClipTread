@@ -26,6 +26,44 @@ cd ml
 uv run pytest
 ```
 
+## Process a whole game in one command
+
+`process_game` runs every stage below on one video and writes one results
+folder (events, shots with shooters, swimmer tracks, ball track, overlay
+video). What is in it, for the review page and stats: [`docs/results-folder.md`](../docs/results-folder.md).
+
+```bash
+uv sync --extra players --extra yolo
+uv run python -m cliptread_ml.process_game data/game.mp4 --goals goals.json --game-id game-a \
+    --ball-weights best.pt --cap-model data/cap-model.json
+# -> data/results/game-a/
+```
+
+On the Windows PC with the NVIDIA card, from `ml\` in the venv that has the
+CUDA build of PyTorch (see "Training a ball detector" below), plus
+`pip install rfdetr` for the swimmer detector (then check
+`python -c "import torch; print(torch.cuda.is_available())"` still prints True):
+
+```powershell
+python -m cliptread_ml.process_game data\game-a.mp4 --goals data\game-a.goals.json `
+    --game-id game-a --ball-weights runs\ball\yolo11\weights\best.pt `
+    --cap-model data\cap-model.json
+```
+
+- **Resumes.** Run the same command again after a crash or Ctrl+C and finished
+  stages are skipped. The ball scan, the slowest stage, saves every 5 minutes
+  of video (`--chunk-s`), so at most one chunk is redone.
+- **Reruns only what changed.** Each stage stores a fingerprint of its inputs
+  and settings. Change `--shot-speed` and only shots, shooter linking and the
+  overlay run again; swap the cap model and only tracking onwards. Force one
+  with `--redo players` (later stages follow).
+- Use a neutral `--game-id`; it goes into every event. The default comes from
+  the file name, which often has school names in it.
+- Without `--ball-weights` the colour ball finder (`water`) is used.
+- The overlay is H.264 (plays in a browser) when `ffmpeg` is on PATH, else
+  OpenCV's mp4v. `--no-overlay` skips it.
+- Convert phone video to constant frame rate first (see below).
+
 ## Shot detection (first version)
 
 Rule-based shot candidates from a ball track, written as events that follow

@@ -250,21 +250,28 @@ def open_video(path: str) -> tuple[cv2.VideoCapture, VideoInfo]:
 
 
 def scan_video(
-    path: str, detector: BallDetector, every: int = 1
+    path: str,
+    detector: BallDetector,
+    every: int = 1,
+    start_frame: int = 0,
+    stop_frame: int | None = None,
 ) -> Iterator[tuple[float, BallObs | None]]:
     """Yield (time_seconds, observation) for every `every`-th frame.
 
     Assumes constant frame rate. Phone video is often variable frame rate, so
-    normalise it first (see README: ffmpeg -vf fps=30).
+    normalise it first (see README: ffmpeg -vf fps=30). `start_frame` and
+    `stop_frame` (exclusive) scan one piece of the video.
     """
     cap, info = open_video(path)
-    i = 0
+    if start_frame:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, start_frame)
+    i = start_frame
     try:
-        while True:
+        while stop_frame is None or i < stop_frame:
             ok = cap.grab()
             if not ok:
                 break
-            if i % every == 0:
+            if (i - start_frame) % every == 0:
                 ok, frame = cap.retrieve()
                 if not ok:
                     break
