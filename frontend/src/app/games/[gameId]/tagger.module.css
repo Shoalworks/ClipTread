@@ -254,3 +254,10 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.videoError {
+  padding: 1.5rem;
+  text-align: center;
+  color: #fecaca;
+  line-height: 1.5;
+}
