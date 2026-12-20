@@ -126,6 +126,15 @@ didn't help; a wider gate also worked (13 and 22 tracks) but made more jumps
 between boxes that don't overlap. The appearance weight made almost no
 difference.
 
+## Trading swapped IDs back (`untangle.py`, optional)
+
+`--untangle` runs after tracking and joining. For every encounter of two tracks it
+compares the cap colour votes (and head histogram, as a veto) in up to 3 s before
+and after, using only boxes no other box covers, and trades the two tails when
+that fits better for both. Traded times are in `traded_at_s`. It can't fix swaps
+between two swimmers of one team, or swaps among three. Thresholds were set on
+the same clips it was checked on.
+
 ## Learned cap colour (optional)
 
 The colour rule misses many caps, so there is a small classifier trained on

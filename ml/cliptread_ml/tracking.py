@@ -96,6 +96,7 @@ class Track:
     observations: list[tuple[int, Box]] = field(default_factory=list)
     votes: dict[str, int] = field(default_factory=dict)
     labels: list[str | None] = field(default_factory=list)  # one per observation
+    features: list[np.ndarray | None] = field(default_factory=list)  # one per observation
     joins: list[int] = field(default_factory=list)  # frames where stitch_tracks joined pieces
     # hungarian matcher only: Kalman state [cx, cy, vx, vy], its covariance, the
     # smoothed box size [w, h] and the running appearance vector
@@ -426,6 +427,7 @@ class Tracker:
         t.box, t.score, t.misses = new, b.score, 0
         t.observations.append((frame_idx, b))
         t.labels.append(label)
+        t.features.append(feature)
 
     def all_tracks(self) -> list[Track]:
         return sorted(self.finished + self.active, key=lambda t: t.id)
@@ -513,6 +515,7 @@ def stitch_tracks(
             observations=list(t.observations),
             votes=dict(t.votes),
             labels=list(t.labels),
+            features=list(t.features),
         )
         cur = t.id
         while cur in nxt:
@@ -521,6 +524,7 @@ def stitch_tracks(
             merged.joins.append(nxt_t.observations[0][0])
             merged.observations += nxt_t.observations
             merged.labels += nxt_t.labels
+            merged.features += nxt_t.features
             for k, v in nxt_t.votes.items():
                 merged.votes[k] = merged.votes.get(k, 0) + v
             merged.box, merged.score = nxt_t.box, nxt_t.score
