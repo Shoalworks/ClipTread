@@ -90,7 +90,7 @@ SCHEMA = "cliptread.results"
 SCHEMA_VERSION = 1
 STAGES = ("ball", "shots", "players", "assign", "play", "overlay")
 # Bump a stage's number when its code changes what it writes, so old results are redone.
-STAGE_VERSIONS = {"ball": 1, "shots": 1, "players": 1, "assign": 1, "play": 3, "overlay": 1}
+STAGE_VERSIONS = {"ball": 1, "shots": 1, "players": 1, "assign": 1, "play": 4, "overlay": 1}
 
 FILES = {
     "manifest": "manifest.json",
@@ -475,7 +475,7 @@ def run_play(video: str, goals_path: str, setup: GoalSetup, s: Settings, res: Re
         h = Homographies(times, np.tile(np.eye(3), (len(times), n, 1, 1)))
     tracks = load_players(res.file("players")).tracks
     if phases is not None:
-        breaks = find_fast_breaks(phases, tracks, s.teams, setup, h)
+        breaks = find_fast_breaks(phases, tracks, s.teams, setup, h, shots=shots)
         events += fast_breaks_to_events(breaks, s.game_id)
         report["fast_breaks"] = [asdict(f) for f in breaks]
     reentry = load_reentry(goals_path)

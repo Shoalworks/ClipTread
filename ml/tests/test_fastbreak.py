@@ -119,3 +119,29 @@ def test_too_few_defenders_or_too_long_a_lead_is_not_a_fast_break():
     assert find_fast_breaks(
         PHASES, [breaker, *four], TEAMS, SETUP, still_camera(), FastBreakParams(max_open_s=30)
     )
+
+
+def test_only_a_break_that_ends_in_a_shot_counts():
+    from cliptread_ml.events import Event
+
+    breaker = track(1, "red", lambda t: goal_x_minus(max(4.0, 20 - 2 * (t - 8))), t1=14.0)
+    chasers = [
+        track(2 + i, "white", lambda t, i=i: goal_x_minus(max(8.0, 24 + i - 2 * (t - 8))))
+        for i in range(4)
+    ]
+    tracks = [breaker, *chasers]
+    found = find_fast_breaks(PHASES, tracks, TEAMS, SETUP, still_camera(), P)
+    assert len(found) == 1
+    end = found[0].time_s + found[0].open_s
+
+    def shot(t: float, team: str) -> Event:
+        return Event(id=f"s{t}", game_id="g", type="shot", time_s=t, team=team)
+
+    def run(shots: list[Event]) -> list:
+        return find_fast_breaks(PHASES, tracks, TEAMS, SETUP, still_camera(), P, shots=shots)
+
+    assert run([]) == []
+    assert run([shot(end + 2, "away")]) == []  # the other team's shot
+    assert run([shot(end + P.shot_within_s + 1, "home")]) == []  # too late
+    hit = run([shot(end + 2, "home")])
+    assert len(hit) == 1 and hit[0].evidence["shot_id"] == f"s{end + 2}"

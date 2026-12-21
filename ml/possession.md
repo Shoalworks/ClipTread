@@ -61,7 +61,9 @@ is attacking. `possession.py`:
    to the goal they attack than every field defender by at least 2 m (a body
    length), for 1 to 8 s, with 4 or more field defenders in view. On the
    full game C, leads of 11 to 24 s and calls with only 2 defenders in shot
-   were set play with the rest of the defence off screen, hence both limits. Anyone within
+   were set play with the rest of the defence off screen, hence both limits.
+   It must also end in a shot (David): a shot candidate by the same team
+   during the lead or up to 6 s after it. On game C that leaves 2 of 13. Anyone within
    2 m of the goal is taken for the goalie and left out, since goalie caps
    read red for both teams. Distances use the goal mouth (3 m) as the scale.
    This replaced the first `counterattack` call ("a shot within 6 s of the

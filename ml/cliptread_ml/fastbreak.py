@@ -65,6 +65,9 @@ class FastBreakParams:
     # A real break is caught within seconds; a lead held longer than this is a set
     # attack with defenders off screen (game C: 11-24 s "leads" were all set play).
     max_open_s: float = 8.0
+    # David: only a break that ends in a shot counts. The shot (any team-matched shot
+    # candidate) must come between the start of the lead and this long after it ends.
+    shot_within_s: float = 6.0
     before_s: float = 3.0  # look from this long before the camera leaves the old end
     after_s: float = 6.0  # ... until this long after it reaches the new end
     max_gap_s: float = 0.35  # a missed sample doesn't break a lead
@@ -148,8 +151,13 @@ def find_fast_breaks(
     setup: GoalSetup,
     homs: Homographies,
     p: FastBreakParams | None = None,
+    shots: Sequence[Event] | None = None,
 ) -> list[FastBreak]:
-    """One fast break at most per possession change."""
+    """One fast break at most per possession change.
+
+    With `shots`, a break counts only if the team that gained the ball shoots
+    during the lead or within `shot_within_s` after it (David's rule).
+    """
     p = p or FastBreakParams()
     times = sorted({round(b[0], 3) for tr in tracks for b in tr.boxes})
     step = float(np.median(np.diff(times))) if len(times) > 1 else 0.1
@@ -175,6 +183,19 @@ def find_fast_breaks(
             best = run
         if not best or not p.min_open_s <= best[-1][0] - best[0][0] <= p.max_open_s:
             continue
+        shot = None
+        if shots is not None:
+            t0, t1 = best[0][0], best[-1][0] + p.shot_within_s
+            shot = next(
+                (
+                    e
+                    for e in sorted(shots, key=lambda e: e.time_s)
+                    if e.type == "shot" and e.team == b.team and t0 <= e.time_s <= t1
+                ),
+                None,
+            )
+            if shot is None:
+                continue
         ids = [r[1] for r in best]
         tid = max(set(ids), key=ids.count)
         seen = min(r[3] for r in best)
@@ -190,7 +211,8 @@ def find_fast_breaks(
                 open_s=round(best[-1][0] - best[0][0], 2),
                 defenders_seen=seen,
                 confidence=round(min(conf, 0.95), 2),
-                evidence={"change_at_s": round(a.end_s, 2)},
+                evidence={"change_at_s": round(a.end_s, 2)}
+                | ({"shot_id": shot.id, "shot_at_s": round(shot.time_s, 2)} if shot else {}),
             )
         )
     return out
