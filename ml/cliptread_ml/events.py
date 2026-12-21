@@ -11,7 +11,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
 
-EventType = Literal["shot", "goal", "exclusion", "counterattack", "turnover"]
+# "counterattack" is retired (old tags still load); new fast breaks use "fast_break".
+EventType = Literal["shot", "goal", "exclusion", "counterattack", "turnover", "fast_break"]
 Team = Literal["home", "away"]
 Source = Literal["human", "model"]
 

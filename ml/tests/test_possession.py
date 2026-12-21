@@ -1,4 +1,4 @@
-"""Possession phases from goal visibility, and the turnovers and counterattacks they imply."""
+"""Possession phases from goal visibility, and the turnovers they imply."""
 
 from cliptread_ml.events import Event
 from cliptread_ml.goals import GoalSetup, GoalZone
@@ -73,18 +73,6 @@ def test_shot_or_goal_before_the_switch_explains_it():
     assert possession_changes(ph, [shot(16.0, "away", "goal")], P)[0].kind == "goal"
     # A shot by the other team doesn't explain it.
     assert possession_changes(ph, [shot(17.0, "home")], P)[0].kind == "turnover"
-
-
-def test_quick_shot_after_the_switch_is_a_counterattack():
-    s = timeline((LEFT, 20), (MID, 3), (RIGHT, 20))
-    ph = find_phases(s, SETUP, P)
-    changes = possession_changes(ph, [shot(26.0, "home")], P)
-    assert changes[0].counterattack
-    ev = changes_to_events(changes, "g")
-    assert [(e.type, e.team) for e in ev] == [("turnover", "away"), ("counterattack", "home")]
-    # After a goal there is a restart, not a counterattack.
-    changes = possession_changes(ph, [shot(18.0, "away", "goal"), shot(26.0, "home")], P)
-    assert not changes[0].counterattack
 
 
 def test_long_gap_is_a_break_with_no_event():

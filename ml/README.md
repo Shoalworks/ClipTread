@@ -27,7 +27,7 @@ uv run pytest
 ```
 
 Other guides: [players.md](players.md) (swimmer tracking and teams),
-[possession.md](possession.md) (possession, turnovers, counterattacks, exclusion plan).
+[possession.md](possession.md) (possession, turnovers, fast breaks, exclusions).
 
 ## Process a whole game in one command
 

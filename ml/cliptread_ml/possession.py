@@ -1,4 +1,4 @@
-"""Possession from where the camera points, then turnovers and counterattacks.
+"""Possession from where the camera points, then turnovers.
 
 Game film from the stands follows the ball, so the end of the pool in view
 says which team has the ball: play sits at one goal while a team attacks it,
@@ -25,8 +25,8 @@ Steps:
    A goal or shot by the team that had the ball just before explains it;
    otherwise it is a turnover. A gap longer than `max_transition_s` (quarter
    break, timeout) is left unexplained and makes no event.
-5. Counterattacks: a change after which the new team shoots within
-   `counter_window_s` of reaching its end.
+5. Fast breaks (open water) need swimmer positions, so they live in
+   `fastbreak.py` and use these phases.
 
 What the camera can't show: a turnover and a quick turnover back before the
 camera moves; a steal right after a missed shot (it reads as the shot); and
@@ -67,7 +67,6 @@ class PossessionParams:
     shot_lookback_s: float = 12.0  # a shot this long before the camera leaves explains the change
     shot_after_s: float = 2.0  # ... or this long after (late shot time, slow pan)
     reaction_s: float = 1.0  # the camera starts moving this long after the ball is lost
-    counter_window_s: float = 6.0  # a shot this soon after reaching the end makes a counterattack
     shot_clock_s: float = 30.0  # a phase about this long with no shot may be a shot-clock violation
 
 
@@ -92,7 +91,6 @@ class Change:
     to_team: Team
     gap_s: float  # time with play at neither end
     kind: str  # "goal", "shot", "turnover" or "break"
-    counterattack: bool
     confidence: float
     evidence: dict[str, object] = field(default_factory=dict)
 
@@ -184,11 +182,6 @@ def possession_changes(
         lo, hi = a.end_s - p.shot_lookback_s, min(b.start_s, a.end_s + p.shot_after_s)
         by_loser = [e for e in attempts if e.team == a.team and lo <= e.time_s <= hi]
         goals = [e for e in by_loser if e.type == "goal"]
-        counter_shots = [
-            e
-            for e in attempts
-            if e.team == b.team and b.start_s - 1.0 <= e.time_s <= b.start_s + p.counter_window_s
-        ]
         if gap > p.max_transition_s:
             kind, conf = "break", 0.0
         elif goals:
@@ -206,9 +199,6 @@ def possession_changes(
             conf += 0.2 * max(0.0, 1.0 - gap / p.max_transition_s)
             if a.duration_s >= p.shot_clock_s - 3.0:
                 ev["maybe_shot_clock"] = True
-        counter = kind in ("turnover", "shot") and bool(counter_shots)
-        if counter:
-            ev["counter_shot"] = counter_shots[0].id
         changes.append(
             Change(
                 time_s=round(max(a.start_s, a.end_s - p.reaction_s), 2),
@@ -216,7 +206,6 @@ def possession_changes(
                 to_team=b.team,
                 gap_s=round(gap, 2),
                 kind=kind,
-                counterattack=counter,
                 confidence=round(min(conf, 1.0), 2),
                 evidence=ev,
             )
@@ -225,10 +214,10 @@ def possession_changes(
 
 
 def changes_to_events(changes: Sequence[Change], game_id: str) -> list[Event]:
-    """Turnover and counterattack events (docs/event-schema.md) for the review page.
+    """Turnover events (docs/event-schema.md) for the review page.
 
-    A turnover's team is the team that lost the ball; a counterattack's team is
-    the team that broke. Cap numbers are left for the reviewer.
+    A turnover's team is the team that lost the ball. Cap numbers are left for
+    the reviewer.
     """
     events: list[Event] = []
     for c in changes:
@@ -245,18 +234,6 @@ def changes_to_events(changes: Sequence[Change], game_id: str) -> list[Event]:
                     team=c.from_team,
                     confidence=c.confidence,
                     notes=note,
-                )
-            )
-        if c.counterattack:
-            events.append(
-                Event(
-                    id=f"{game_id}-ca-{len(events) + 1:03d}",
-                    game_id=game_id,
-                    type="counterattack",
-                    time_s=c.time_s,
-                    team=c.to_team,
-                    confidence=round(0.5 if c.kind == "turnover" else 0.4, 2),
-                    notes=f"shot by {c.to_team} soon after the switch (after a {c.kind})",
                 )
             )
     return events
@@ -385,7 +362,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--start", type=float, default=0.0, help="first second to scan")
     ap.add_argument("--end", type=float, help="last second to scan")
     ap.add_argument("--game-id", default="game")
-    ap.add_argument("--out", help="turnover and counterattack events JSON")
+    ap.add_argument("--out", help="turnover events JSON")
     ap.add_argument("--report", help="phases and changes as JSON, for checking by eye")
     args = ap.parse_args(argv)
 
@@ -431,8 +408,7 @@ def main(argv: list[str] | None = None) -> int:
         kinds[c.kind] = kinds.get(c.kind, 0) + 1
     print(f"possession changes: {kinds}", file=sys.stderr)
     for c in changes:
-        flag = " counterattack" if c.counterattack else ""
-        print(f"  {_mmss(c.time_s)} {c.from_team}->{c.to_team} {c.kind}{flag}", file=sys.stderr)
+        print(f"  {_mmss(c.time_s)} {c.from_team}->{c.to_team} {c.kind}", file=sys.stderr)
     return 0
 
 

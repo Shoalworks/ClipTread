@@ -7,7 +7,7 @@ export default function Home() {
       <h1>ClipTread</h1>
       <p>
         Upload a water polo game, tag shots, goals, exclusions,
-        counterattacks and turnovers, and get per-player stats and highlight reels.
+        fast breaks and turnovers, and get per-player stats and highlight reels.
       </p>
       <ApiStatus />
       <GamePicker />

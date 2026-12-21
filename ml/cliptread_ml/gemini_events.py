@@ -29,7 +29,7 @@ from typing import Any
 from .events import Event
 
 DEFAULT_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
-EVENT_TYPES = ["shot", "goal", "exclusion", "counterattack", "turnover"]
+EVENT_TYPES = ["shot", "goal", "exclusion", "fast_break", "turnover"]
 YOUTUBE_RE = re.compile(r"^https://(www\.|m\.)?(youtube\.com/(watch\?|live/|shorts/)|youtu\.be/)")
 
 RESPONSE_SCHEMA: dict[str, Any] = {
@@ -78,13 +78,16 @@ def build_prompt(
         "- shot: the ball is thrown at goal (saved, blocked, missed or scored).\n"
         "- goal: the ball crosses the goal line. Tag a goal as a goal, not also as a shot.\n"
         "- exclusion: the referee sends a player to the re-entry area for 20 seconds.\n"
-        "- counterattack: a team breaks the other way faster than the defence gets back.\n"
+        "- fast_break: as possession changes, a player of the team that gains the ball "
+        "gets open water: closer to the goal they attack than every field defender (not "
+        "the goalie) by about a body length.\n"
         "- turnover: a team loses the ball without a shot (bad pass, offensive foul, "
         "shot clock).\n"
         "For each event give the time from the start of the whole video as H:MM:SS or "
         "MM:SS, the team that did it (for an exclusion and a turnover, the team of the "
-        "excluded player or the team that lost the ball), the cap number only if you can "
-        "actually read it (otherwise null), your confidence from 0 to 1, and one short "
+        "excluded player or the team that lost the ball; for a fast break, the team "
+        "that broke), the cap number only if you can actually read it (otherwise null), "
+        "your confidence from 0 to 1, and one short "
         "description of what happened. Do not guess events you cannot see. Do not name "
         "people or schools."
     )

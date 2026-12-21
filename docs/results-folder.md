@@ -14,7 +14,7 @@ data/results/game-a/
   players.json        swimmer tracks: boxes over time, cap colour, team
   ball.csv            ball position per frame
   camera.npz          camera pan per goal (panning film only), for the shot rules
-  play.events.json    turnover, counterattack and exclusion proposals (schema events)
+  play.events.json    turnover, fast break and exclusion proposals (schema events)
   possession.json     possession phases and changes, corner stays: the evidence behind them
   overlay.mp4         review video: boxes, IDs, ball and shot labels
   goals.json          copy of the goals file the run used
@@ -49,7 +49,7 @@ data/results/game-a/
 | `files` | File name per key, as listed above |
 | `stages` | Per stage (`ball`, `shots`, `players`, `assign`, `play`, `overlay`): `status` (`running`, `done`, `failed`, `interrupted`), `fingerprint`, `finished_at`, `seconds`, `files`, `error` when failed |
 | `overlay` | `codec` (`h264`, browser-playable, when ffmpeg was installed; else `mp4v`), `fps`, `size` |
-| `summary` | Counts: `shots`, `shots_conf_0_5`, `shots_with_shooter`, `tracks`, `tracks_by_cap_colour`, and `turnovers`, `counterattacks`, `exclusions` when any were proposed |
+| `summary` | Counts: `shots`, `shots_conf_0_5`, `shots_with_shooter`, `tracks`, `tracks_by_cap_colour`, and `turnovers`, `fast_breaks`, `exclusions` when any were proposed |
 | `created_at`, `updated_at` | UTC, ISO 8601 |
 
 ## events.json
@@ -101,15 +101,16 @@ frame, about 10 a second), `box_votes`, `joined_at_s` and `cap_number`
 ## play.events.json and possession.json
 
 `play.events.json` is a JSON list of schema events like `events.json`, with
-`type` `turnover`, `counterattack` or `exclusion`, `source: "model"` and a
+`type` `turnover`, `fast_break` or `exclusion`, `source: "model"` and a
 `confidence`. It is a separate file so readers that expect only shots in
 `events.json` keep working; merge the two lists to show everything. Ids are
-`<game_id>-to-001`, `-ca-`, `-ex-`. Teams: a turnover's team lost the ball, a
-counterattack's team broke, an exclusion's team had the player excluded.
+`<game_id>-to-001`, `-fb-`, `-ex-`. Teams: a turnover's team lost the ball, a
+fast break's team got open water, an exclusion's team had the player excluded.
 
 `possession.json` holds the evidence: `panning`, `phases` (stretches with
 play at one goal: `goal` index, `start_s`, `end_s`, attacking `team`),
 `changes` (each switch of attacking team and how it was explained),
+`fast_breaks` (track, lead in metres, defenders in view, seconds open),
 `attack_seconds` per team, and, when goals.json has `reentry` corner zones,
 `corner_stays` and `exclusions`. Possession needs a panning-camera goals file;
 with a fixed camera only `panning: false` (and exclusions, if zones are
